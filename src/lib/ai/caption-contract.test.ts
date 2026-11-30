@@ -5,7 +5,8 @@ import {
 	buildCaptionCorrectionMessage,
 	captionWordCount,
 	inspectCaption,
-	trimCaptionToLimit
+	trimCaptionToLimit,
+	parseOperatorCaptions
 } from './caption-contract';
 
 test('accepts a short visible-facts caption', () => {
@@ -96,4 +97,21 @@ test('trimCaptionToLimit does not split at abbreviations or inside quoted text',
 
 test('trimCaptionToLimit refuses a kept fragment under the minimum length', () => {
 	assert.equal(trimCaptionToLimit(`A player serves. ${'Word '.repeat(30).trim()}.`), null);
+});
+
+test('trimCaptionToLimit splits before a sentence that starts with a jersey number', () => {
+	// The real final answer for JVA Reckoning DSC03140 (2026-11-29): 32 words in three sentences.
+	const kept = 'Players in black and white tops jump at the net. #58 in black and #61 in black reach for the ball.';
+	assert.equal(trimCaptionToLimit(`${kept} #17 in dark green and #4 in white are on court.`), kept);
+	const digits = 'A player in black serves from the end line toward the far court. 17 players in white stand along the sideline.';
+	assert.equal(trimCaptionToLimit(`${digits} A referee in a white shirt stands on the stand beside the post.`), digits);
+});
+
+test('parseOperatorCaptions keeps captions that pass the contract and refuses any that do not', () => {
+	const caption = 'A man in a gray and black hoodie raises a fist while holding a blue tablet courtside.';
+	assert.deepEqual([...parseOperatorCaptions({ DSC01037: ` ${caption} ` })], [['DSC01037', caption]]);
+	assert.throws(() => parseOperatorCaptions({ DSC01862: 'word '.repeat(31) }), /operator caption for DSC01862: caption has 31 words/);
+	assert.throws(() => parseOperatorCaptions({ DSC01862: 'A stunning serve.' }), /operator caption for DSC01862/);
+	assert.throws(() => parseOperatorCaptions({ DSC01862: '' }), /operator caption for DSC01862/);
+	assert.throws(() => parseOperatorCaptions(['A player serves.']), /expected a JSON object/);
 });
