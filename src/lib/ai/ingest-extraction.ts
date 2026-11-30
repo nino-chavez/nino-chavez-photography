@@ -266,6 +266,12 @@ export interface ExtractOptions extends ExtractContext {
 	model?: string;
 	/** Override the fetch impl (tests). */
 	fetchImpl?: typeof fetch;
+	/**
+	 * A caption the operator wrote after looking at the photo (`ingest-album --captions`), already
+	 * checked by parseOperatorCaptions. It replaces the model's caption, so no caption correction
+	 * round runs; every other field, alt_text included, still comes from the model and is checked.
+	 */
+	operatorCaption?: string;
 }
 
 /**
@@ -273,7 +279,7 @@ export interface ExtractOptions extends ExtractContext {
  * caller's backoff loop can retry; throws a plain Error on a hard failure (bad key, unparseable
  * response, empty caption, or a caption still violating the visible-facts contract after
  * MAX_CAPTION_CORRECTIONS conversational correction rounds; a caption that is only too long keeps
- * its leading sentences instead, when they fit).
+ * its leading sentences instead, when they fit). `operatorCaption`, when given, is the caption.
  */
 export async function extractOne(
 	imageBuffer: Buffer,
@@ -322,6 +328,7 @@ export async function extractOne(
 		const parsed = parseWithRepair(text);
 		const extraction = validateExtraction(parsed ?? {}, opts);
 		if (!extraction.caption) extraction.caption = extractCaptionLenient(text);
+		if (opts.operatorCaption) extraction.caption = opts.operatorCaption;
 		if (!extraction.caption) throw new Error(`no caption parsed (got: ${text.slice(0, 80)})`);
 
 		const captionIssues = inspectCaption(extraction.caption);

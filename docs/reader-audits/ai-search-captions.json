@@ -1,12 +1,14 @@
 {
   "version": 1,
   "surface": "AI search captions",
-  "reviewedAt": "2026-09-27T01:34:59.952Z",
-  "reviewedBy": "Claude Sonnet 5",
-  "method": "Only alt_text's instruction changed in this round (three iterations, to stop it naming wrong action verbs — see the AI alt text receipt). The caption instruction itself is untouched — confirmed by re-reading buildIngestPrompt: the caption instruction's text is byte-identical to the version this receipt's prior recording covered. The source digest changed only because ingest-extraction.ts (which contains both instructions) and alt-text-only.ts are shared source files between the two surfaces. Prior findings stand: 10/10 DWdCET (Milliken at North Central) captions pass inspectCaption; 8/10 name a jersey number; DSC09432, 09435, and 09437 mislabel the action verb (serve vs. set vs. spike) — the caption's own action-verb accuracy is unchanged by this round's alt_text-only prompt fix and remains a recorded, un-fixed limitation of the underlying vision model, separate from the now-fixed alt_text behavior on those same three photos.",
-  "sourceDigest": "sha256:c0bef9a1097499c3355e8f43f74143e1c86ce6f43a21f820ba9eeb7fe714bd24",
+  "reviewedAt": "2026-11-30T05:07:32.527Z",
+  "reviewedBy": "Claude Opus 5.5 (agent), with Nino's approval of the operator-caption route in chat",
+  "method": "Real model output (gemini-2.5-flash-lite, no DB write) on the three JVA Reckoning photos (q9ui0Z) whose captions failed too-long: DSC03140 now trims at a sentence starting with #58 to 21 words keeping #58 and #61; DSC01037 and DSC01862 stayed one sentence of 31-38 words through every correction, so they take operator captions written after viewing each photo (26 and 24 words, every readable number kept, people named by clothing), checked by the same contract. The default ingest prompt and correction flow are unchanged. Not covered: a re-walk of other albums' captions.",
+  "sourceDigest": "sha256:3792455dfd7390d71b313c51efe43b8f5acfb7611a88c1339f5669710bb99ebe",
   "sourceFiles": 5,
   "scope": [
-    "10 DWdCET/Milliken photos (already in production, 43 rows), real model, no DB write"
+    "q9ui0Z DSC01037",
+    "q9ui0Z DSC01862",
+    "q9ui0Z DSC03140"
   ]
 }

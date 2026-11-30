@@ -78,6 +78,8 @@ npm run publish:album -- --album-key xSqPJB   # same session; see Publish
 
 Flags: `--dir` (required) · `--album-key` (defaults to the folder-name slug) · `--album-name` · `--sport` (detected from `--album-name` when omitted) · `--upload-date YYYY-MM-DD` · `--concurrency 4` · `--limit N` · `--unlisted` · `--dry-run` · `--overwrite` · `--prune` (delete DB rows whose file is gone from `--dir`; report-only without this flag) · `--replace` (see **Replace** below) · `--skip-hdr` (see **HDR serving** below).
 
+**A photo whose caption stays too long.** The search caption must be one sentence of 30 words or fewer. When the model writes a longer single sentence and will not shorten it, the photo fails with `caption contract: too-long` and is left in the checkpoint's `failed` list. Look at the photo, write a caption from what is visible (keep every readable jersey number, name people by what they wear), put it in a JSON file such as `{ "DSC01037": "A man in a gray and black hoodie raises a fist while holding a blue tablet courtside." }`, and re-run the same ingest command with `--captions <file>`. The caption must pass the same contract; every other field still comes from the model.
+
 Progress is checkpointed to `.temp/ingest-<album-key>.checkpoint.json` — interrupt and re-run to resume.
 
 ## Replace (re-exporting an album in place)

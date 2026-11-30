@@ -67,14 +67,18 @@ export function captionWordCount(caption: string): number {
 
 export const MAX_CAPTION_WORDS = 30;
 
+/** Word target when the model must shorten a caption: below the limit, so a near-miss converges. */
+export const CAPTION_REWRITE_TARGET_WORDS = 25;
+
 /** A kept sentence shorter than this is more likely a split fragment than a caption. */
 const MIN_TRIMMED_WORDS = 8;
 /** A period after one of these does not end a sentence ("No. 7", "Lewis vs. Loyola", "St. Xavier"). */
 const ABBREVIATIONS = new Set(['no', 'vs', 'v', 'st', 'mt', 'ft', 'dr', 'mr', 'mrs', 'ms', 'jr', 'sr', 'u.s', 'etc']);
 
 /**
- * Split at sentence ends only: [.!?] outside a quote, followed by whitespace and a capital letter,
- * and not after an abbreviation or a single-letter initial.
+ * Split at sentence ends only: [.!?] outside a quote, followed by whitespace and a capital letter or
+ * a number ("#58 in black reaches…", "17 players…"), and not after an abbreviation or a
+ * single-letter initial. "No. 7" stays whole because "no" is an abbreviation.
  */
 export function splitCaptionSentences(caption: string): string[] {
 	const text = String(caption ?? '').trim();
@@ -88,7 +92,7 @@ export function splitCaptionSentences(caption: string): string[] {
 		else if (ch === '”') inQuote = false;
 		if (inQuote || !'.!?'.includes(ch)) continue;
 		const rest = text.slice(i + 1);
-		if (!/^\s+[A-Z]/.test(rest)) continue;
+		if (!/^\s+(?:[A-Z]|#?\d)/.test(rest)) continue;
 		const word = text.slice(start, i).split(/\s+/).pop()?.toLowerCase().replace(/^[^a-z]+/, '') ?? '';
 		if (ch === '.' && (ABBREVIATIONS.has(word) || /^[a-z]$/.test(word))) continue;
 		sentences.push(text.slice(start, i + 1).trim());
@@ -141,6 +145,27 @@ export function assertCaptionContract(caption: string): void {
 	throw new Error(`caption contract: ${issues.map((issue) => `${issue.code}${issue.match ? ` (${JSON.stringify(issue.match)})` : ''}`).join(', ')}`);
 }
 
+/**
+ * Parse a `--captions` file: `{ "<image key>": "<caption>" }`, written by the operator after looking at
+ * a photo whose model caption could not meet this contract (one sentence the model would not shorten).
+ * Every caption must pass the same contract a model caption does; the first that fails throws.
+ */
+export function parseOperatorCaptions(json: unknown): Map<string, string> {
+	if (!json || typeof json !== 'object' || Array.isArray(json)) {
+		throw new Error('operator captions: expected a JSON object of image key -> caption');
+	}
+	const captions = new Map<string, string>();
+	for (const [imageKey, value] of Object.entries(json)) {
+		const caption = typeof value === 'string' ? value.trim() : '';
+		const issues = inspectCaption(caption);
+		if (issues.length) {
+			throw new Error(`operator caption for ${imageKey}: ${issues.map((issue) => issue.message).join('; ')}`);
+		}
+		captions.set(imageKey, caption);
+	}
+	return captions;
+}
+
 /** Contract-violating captions get this many conversational correction retries before failing. */
 export const MAX_CAPTION_CORRECTIONS = 2;
 
@@ -165,7 +190,7 @@ export function buildCaptionCorrectionMessage(issues: CaptionIssue[]): string {
 		issues.some((issue) => issue.code === 'too-long')
 			? // Aim below the limit: told only "30 or fewer", a caption at 31 words came back verbatim
 				// at temperature 0 and burned a correction round (acc-v-jca-102, 2026-09-26).
-				'Rewrite it in 25 words or fewer; returning the same caption will be rejected again. Keep every jersey number and color and the main action; drop secondary scene detail and repeated words such as "jersey number" (write "#9").'
+				`Rewrite it in ${CAPTION_REWRITE_TARGET_WORDS} words or fewer; returning the same caption will be rejected again. Keep every jersey number and color and the main action; drop secondary scene detail and repeated words such as "jersey number" (write "#9").`
 			: '',
 		issues.some((issue) => issue.code === 'swimwear-term')
 			? 'Keep the color — it is how someone finds their own photo — but drop the garment: write "a player in navy" or "a player in a red top", never the swimwear itself.'

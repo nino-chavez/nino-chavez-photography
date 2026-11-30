@@ -141,3 +141,18 @@ test('extractOne still throws too-long when the first sentence alone is over the
 	);
 	assert.equal(calls, MAX_CAPTION_CORRECTIONS + 1);
 });
+
+test('extractOne uses an operator caption in place of a too-long model caption, with no correction round', async () => {
+	const operatorCaption = 'A player in a black top and red shorts reaches for the ball beside a teammate in black.';
+	const oneSentence = LONG_CAPTION.replace('reaching. A player', 'reaching while a player');
+	let calls = 0;
+	const fetchImpl = (async () => {
+		calls++;
+		return fakeResponse(completion({ ...BASE, caption: oneSentence }, 1));
+	}) as unknown as typeof fetch;
+
+	const result = await extractOne(Buffer.from('img'), { albumSport: null, apiKey: 'k', fetchImpl, operatorCaption });
+	assert.equal(result.extraction.caption, operatorCaption);
+	assert.equal(result.extraction.alt_text, VALID_ALT_TEXT);
+	assert.equal(calls, 1);
+});

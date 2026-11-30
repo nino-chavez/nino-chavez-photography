@@ -31,7 +31,7 @@
  *     --dir /path/to/album --album-key xSqPJB --album-name "FUTURE — Fall 2025" \
  *     --sport volleyball --upload-date 2025-11-03 [--teams "Lewis University, UCLA"] \
  *     [--venue "Neil Carey Arena"] [--level college] [--division mens] \
- *     [--concurrency 4] [--limit N] [--dry-run] [--overwrite] [--prune]
+ *     [--concurrency 4] [--limit N] [--dry-run] [--overwrite] [--prune] [--captions file.json]
  *
  * Findability context (teams/venue/level/division) is operator-known at ingest — pass it here.
  * Skipped flags can be batch-derived later: extract-album-entities.ts (teams/aliases/dates) and
@@ -39,6 +39,8 @@
  * event_date is stamped automatically from the album's earliest capture date (fill-if-null).
  * --prune deletes DB rows for this album whose file is no longer in --dir (default: report only);
  * --prune-confirm-identity-loss / --prune-confirm-majority lift its two safety gates (see below).
+ * --captions <file.json> ({ "<image key>": "<caption>" }) supplies a caption the operator wrote after
+ * looking at a photo whose model caption failed the caption contract; it must pass that contract.
  *
  * Credentials (runtime-injected; see [[photography-live-credentials]]):
  *   OPENROUTER_API_KEY (1Password "OpenRouter photography"), CF_ACCOUNT_ID + CF_IMAGES_API_TOKEN
@@ -66,6 +68,7 @@ import { embedText, embedImage } from '../src/lib/ai/embeddings';
 import { resizeForEmbedding } from '../src/lib/ai/image-resize';
 import { computeSharpness } from '../src/lib/ai/sharpness';
 import { extractOne, EXTRACTION_VERSION, INGEST_MODEL } from '../src/lib/ai/ingest-extraction';
+import { parseOperatorCaptions } from '../src/lib/ai/caption-contract';
 import { getTwoTeamMatchupNames, visibleTextProvesMatchupTeam } from '../src/lib/ai/alt-text-contract';
 import { extractAltTextOnly } from '../src/lib/ai/alt-text-only';
 import { shredCaptionPlayers } from '../src/lib/identity/sightings';
@@ -127,6 +130,10 @@ const DRY = process.argv.includes('--dry-run');
 const OVERWRITE = process.argv.includes('--overwrite');
 const UNLISTED = process.argv.includes('--unlisted'); // hide on the live gallery until the operator publishes
 const MODEL = flagValue('model') || INGEST_MODEL;
+const CAPTIONS_FILE = flagValue('captions');
+const OPERATOR_CAPTIONS = CAPTIONS_FILE
+	? parseOperatorCaptions(JSON.parse(readFileSync(CAPTIONS_FILE, 'utf8')))
+	: new Map<string, string>();
 /**
  * Ingest only ADDS. A photo whose file was removed/renamed on disk after a prior ingest stays
  * in the DB forever unless something notices. --prune makes THIS run the something: it deletes
@@ -785,7 +792,7 @@ async function processImage(job: ImageJob, album: { sport: Sport | null; albumNa
 	}
 
 	// 3. Extract (sport-aware) — retry on 429/5xx.
-	const ex = await extractWithRetry(fileBuffer, album);
+	const ex = await extractWithRetry(fileBuffer, album, OPERATOR_CAPTIONS.get(job.imageKey));
 	const resizedForEmbed = await resizeForEmbedding(fileBuffer);
 
 	// 3b. Team-aware alt text, only for a two-team matchup whose frame reads one of the teams. The
@@ -953,7 +960,11 @@ async function embedImageWithRetry(resizedJpegBuffer: Buffer) {
 	}
 }
 
-async function extractWithRetry(buffer: Buffer, album: { sport: Sport | null; albumName: string; teamNames: string[] }) {
+async function extractWithRetry(
+	buffer: Buffer,
+	album: { sport: Sport | null; albumName: string; teamNames: string[] },
+	operatorCaption?: string
+) {
 	let attempt = 0;
 	for (;;) {
 		try {
@@ -962,6 +973,7 @@ async function extractWithRetry(buffer: Buffer, album: { sport: Sport | null; al
 				model: MODEL,
 				albumSport: album.sport,
 				albumName: album.albumName,
+				operatorCaption,
 			});
 		} catch (e: any) {
 			const msg = String(e?.message || e);
@@ -1099,6 +1111,11 @@ async function main() {
 	}
 
 	let jobs: ImageJob[] = files.map((f) => ({ file: f, path: join(DIR!, f), imageKey: f.replace(/\.(jpg|jpeg)$/i, '') }));
+	const unknownCaptionKeys = [...OPERATOR_CAPTIONS.keys()].filter((key) => !jobs.some((j) => j.imageKey === key));
+	if (unknownCaptionKeys.length) {
+		console.error(`--captions names photo(s) not in --dir: ${unknownCaptionKeys.join(', ')}`);
+		process.exit(1);
+	}
 	jobs = jobs.filter((j) => OVERWRITE || !done.has(j.imageKey));
 	if (REPLACE && replacePlanUnchanged.size > 0) {
 		const before = jobs.length;
