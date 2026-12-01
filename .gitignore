@@ -46,3 +46,9 @@ __pycache__/
 
 # Local wrangler secrets (written by scripts/wrangler-pages-dev.mjs)
 .dev.vars*
+
+# Screenshots that opt-in tests write (docs/media-in-history.md)
+.agent-os/audits/automated/*.png
+.agent-os/audits/screenshots/
+docs/implementation/analytics-scheduled-reports-20260929/captures/
+docs/evidence/screen-reviews/photography-20261030-concepts/*.png
