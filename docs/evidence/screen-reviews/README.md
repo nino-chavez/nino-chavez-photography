@@ -4,7 +4,7 @@ This folder holds the record of each screen review: the review itself, the brief
 
 ## Captures from before November 2026
 
-The screenshots and screen recordings added before November 2026 are no longer in the working tree. They were removed on 2026-12-01 to keep the clone small: 2,915 files, 245 MiB. The records, briefs, manifests and scripts are unchanged, so a record may still link to a capture that is not on disk.
+The screenshots and screen recordings added before November 2026 are no longer in the working tree. They were removed on 2026-12-01 to keep the clone small: 2,908 files, 243 MiB. The records, briefs, manifests and scripts are unchanged, so a record may still link to a capture that is not on disk. The seven captures that a file outside this folder names were kept.
 
 Nothing left the history. To look at an old capture again, check its folder out of the last commit that had it:
 
