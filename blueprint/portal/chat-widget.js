@@ -224,7 +224,7 @@
   // Replaces the prior `innerHTML = text.replace(/\n/g,'<br>')` which both left
   // markdown raw (**bold**, lists shown literally) AND injected model output
   // unescaped (XSS). Bot messages render markdown; user/system stay plain text.
-  function escMd(s) { return s.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c])); }
+  function escMd(s) { return s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
   function inlineMd(s) {
     return escMd(s)
       .replace(/`([^`]+)`/g, '<code>$1</code>')
