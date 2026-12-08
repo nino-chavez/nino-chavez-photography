@@ -58,7 +58,7 @@
     const a = manifest && manifest.chat && manifest.chat.access;
     return a === 'open-capped' || a === 'turnstile' ? a : 'off';
   }
-  if (typeof module !== 'undefined' && typeof module.exports !== 'undefined') { module.exports = { deriveChatMeta, chatAccessMode }; }
+  if (typeof module !== 'undefined' && typeof module.exports !== 'undefined') { module.exports = { deriveChatMeta, chatAccessMode, renderMd }; }
   if (typeof window === 'undefined' || window.PROTO_CHAT_DISABLED) return;
 
   function el(tag, props = {}, ...children) {
@@ -220,10 +220,14 @@
   // is the safe default when the manifest is missing or unreadable.
   let chatMeta = deriveChatMeta(null);
 
-  // ── minimal, SAFE markdown → HTML (escape first, then inline + blocks) ──
-  // Replaces the prior `innerHTML = text.replace(/\n/g,'<br>')` which both left
-  // markdown raw (**bold**, lists shown literally) AND injected model output
-  // unescaped (XSS). Bot messages render markdown; user/system stay plain text.
+  // ── minimal markdown → HTML (escape first, then inline + blocks) ──
+  // The output goes to innerHTML, and the model reply it renders can be steered
+  // by the visitor's prompt, so treat it as untrusted. escMd must escape BOTH
+  // quote characters: the link rule copies matched text into href="…", and with
+  // only & < > escaped a reply like https://x.co/"onmouseover="… closed the
+  // attribute and added an event handler (fixed in 0.8.5). Bot messages render
+  // markdown; user/system stay plain text (textContent). renderMd is exported
+  // so the smoke can test it in Node; the declarations below are hoisted.
   function escMd(s) { return s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
   function inlineMd(s) {
     return escMd(s)
@@ -258,7 +262,7 @@
   function renderMessage(role, text) {
     const cls = role === 'user' ? 'user' : role === 'system' ? 'system' : 'bot';
     const msg = el('div', { class: `chat-msg ${cls}` });
-    if (cls === 'bot') msg.innerHTML = renderMd(text);   // escaped + markdown-rendered
+    if (cls === 'bot') msg.innerHTML = renderMd(text);   // escaped (incl. quotes) + markdown-rendered
     else msg.textContent = text;                          // user/system: plain, XSS-safe
     messagesEl.appendChild(msg);
     messagesEl.scrollTop = messagesEl.scrollHeight;
