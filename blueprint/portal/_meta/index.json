@@ -1,6 +1,7 @@
 {
   "name": "Nino Chavez Photography Blueprint",
   "tagline": "Find-my-photos for a live volleyball action-sports gallery — a midstream Blueprint initiative",
+  "chat": { "access": "open-capped" },
   "slices": [
     "find-my-photos",
     "ingest-10"
