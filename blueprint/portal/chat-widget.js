@@ -17,7 +17,49 @@
  * chrome surface). Added to PATTERN_B_CHROME_FILES manifest the same day.
  */
 (function () {
-  if (window.PROTO_CHAT_DISABLED) return;
+  // ── manifest-derived copy (wave 86) ──────────────────────────────
+  // The widget's subtitle, greeting, and quick prompts derive from
+  // _meta/index.json instead of shipping baked-in claims: the prior copy
+  // attested "Claude has read the docs" (false on a zero-doc stamp) and
+  // carried the source project's doc list + quick prompts ("viral loop",
+  // "Phase 3") into every consumer. Schema: CONVENTIONS.md § "Chat widget
+  // manifest block" — `chat.suggestions: [string]` optional; doc count from
+  // docs.tiers[].docs[]. Pure function; node-testable via
+  // require('./chat-widget.js').deriveChatMeta (smoke.mjs exercises it).
+  function deriveChatMeta(manifest) {
+    let docCount = 0;
+    const tiers = manifest && manifest.docs && Array.isArray(manifest.docs.tiers) ? manifest.docs.tiers : [];
+    for (const t of tiers) if (t && Array.isArray(t.docs)) docCount += t.docs.length;
+    const custom = manifest && manifest.chat && Array.isArray(manifest.chat.suggestions)
+      ? manifest.chat.suggestions.filter((s) => typeof s === 'string' && s.trim() && s.length <= 80).slice(0, 6)
+      : [];
+    return {
+      docCount,
+      subtitle: docCount > 0
+        ? `Grounded in the ${docCount} doc${docCount === 1 ? '' : 's'} here · ask anything`
+        : 'Docs not published yet · ask about the prototype',
+      greeting: docCount > 0
+        ? `I'm grounded in the ${docCount} doc${docCount === 1 ? '' : 's'} published in this portal. Ask about any decision, gap, or recommendation — I'll say so when something isn't covered.`
+        : "No docs are published in this portal yet, so answers are limited to what's deployed. Ask away — I'll say so when something isn't covered.",
+      suggestions: custom.length ? custom : [
+        "What's the biggest gap?",
+        "What's the riskiest assumption?",
+        'What decisions are already locked?',
+        "What's out of scope?"
+      ],
+    };
+  }
+  // chatAccessMode (ADR-0010, wave 88): the manifest's chat.access controls
+  // whether the widget mounts at all. Absent/invalid → 'off' — chat is opt-in
+  // per deployment, never on by default. 'turnstile' is schema-recognized but
+  // its widget half ships in the d2 follow-up, so it does NOT mount yet (the
+  // deploy gate refuses stakeholder deploys declaring it).
+  function chatAccessMode(manifest) {
+    const a = manifest && manifest.chat && manifest.chat.access;
+    return a === 'open-capped' || a === 'turnstile' ? a : 'off';
+  }
+  if (typeof module !== 'undefined' && typeof module.exports !== 'undefined') { module.exports = { deriveChatMeta, chatAccessMode }; }
+  if (typeof window === 'undefined' || window.PROTO_CHAT_DISABLED) return;
 
   function el(tag, props = {}, ...children) {
     const node = document.createElement(tag);
@@ -114,6 +156,15 @@
       text-align: center;
       max-width: 100%;
     }
+    /* rendered-markdown elements inside bot bubbles (wave 2026-06-25) */
+    .chat-msg.bot p { margin: 0 0 8px; }
+    .chat-msg.bot p:last-child { margin-bottom: 0; }
+    .chat-msg.bot ul, .chat-msg.bot ol { margin: 6px 0; padding-left: 19px; }
+    .chat-msg.bot li { margin: 3px 0; }
+    .chat-msg.bot strong { font-weight: 700; }
+    .chat-msg.bot em { font-style: italic; }
+    .chat-msg.bot code { background: hsl(220,18%,94%); border-radius: 4px; padding: 1px 5px; font-size: 12px; font-family: ui-monospace, monospace; }
+    .chat-msg.bot a { color: hsl(174,80%,32%); word-break: break-word; }
     .chat-input {
       padding: 12px;
       border-top: 1px solid hsl(220, 18%, 90%);
@@ -165,18 +216,50 @@
   const messages = [];
   let messagesEl, inputEl, sendBtn;
 
-  const SUGGESTIONS = [
-    "What's the biggest gap?",
-    "What's the riskiest assumption?",
-    "How does the viral loop work?",
-    "What's deferred to Phase 3?"
-  ];
+  // Populated from _meta/index.json before buildWindow runs; deriveChatMeta(null)
+  // is the safe default when the manifest is missing or unreadable.
+  let chatMeta = deriveChatMeta(null);
+
+  // ── minimal, SAFE markdown → HTML (escape first, then inline + blocks) ──
+  // Replaces the prior `innerHTML = text.replace(/\n/g,'<br>')` which both left
+  // markdown raw (**bold**, lists shown literally) AND injected model output
+  // unescaped (XSS). Bot messages render markdown; user/system stay plain text.
+  function escMd(s) { return s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+  function inlineMd(s) {
+    return escMd(s)
+      .replace(/`([^`]+)`/g, '<code>$1</code>')
+      .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+      .replace(/\*([^*\n]+)\*/g, '<em>$1</em>')
+      .replace(/(^|[^a-zA-Z0-9])_([^_\n]+)_(?![a-zA-Z0-9])/g, '$1<em>$2</em>')
+      .replace(/(https?:\/\/[^\s)<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
+  }
+  function renderMd(text) {
+    const lines = String(text).replace(/\r/g, '').split('\n');
+    let html = '', list = null, para = [];
+    const flushPara = () => { if (para.length) { html += '<p>' + para.join('<br>') + '</p>'; para = []; } };
+    const flushList = () => { if (list) { html += '</' + list + '>'; list = null; } };
+    for (const raw of lines) {
+      const line = raw.replace(/\s+$/, '');
+      const ul = line.match(/^\s*[-•*]\s+(.+)$/);
+      const ol = line.match(/^\s*\d+[.)]\s+(.+)$/);
+      if (ul || ol) {
+        flushPara();
+        const tag = ol ? 'ol' : 'ul';
+        if (list !== tag) { flushList(); html += '<' + tag + '>'; list = tag; }
+        html += '<li>' + inlineMd((ul || ol)[1]) + '</li>';
+      } else if (line.trim() === '') { flushPara(); /* keep list open across blank lines */ }
+      else { flushList(); para.push(inlineMd(line)); }
+    }
+    flushPara(); flushList();
+    return html || '<p></p>';
+  }
 
   // ─────────────── render ───────────────
   function renderMessage(role, text) {
     const cls = role === 'user' ? 'user' : role === 'system' ? 'system' : 'bot';
     const msg = el('div', { class: `chat-msg ${cls}` });
-    msg.innerHTML = text.replace(/\n/g, '<br>');
+    if (cls === 'bot') msg.innerHTML = renderMd(text);   // escaped + markdown-rendered
+    else msg.textContent = text;                          // user/system: plain, XSS-safe
     messagesEl.appendChild(msg);
     messagesEl.scrollTop = messagesEl.scrollHeight;
   }
@@ -219,7 +302,7 @@
     const header = el('div', { class: 'chat-header' },
       el('div', {},
         el('strong', {}, 'Ask the blueprint'),
-        el('small', {}, 'Claude has read the docs · ask anything')
+        el('small', {}, chatMeta.subtitle)
       ),
       el('button', { onclick: toggle, 'aria-label': 'Close chat' }, '×')
     );
@@ -227,7 +310,7 @@
     messagesEl = el('div', { class: 'chat-messages' });
 
     const suggestions = el('div', { class: 'chat-suggestions' });
-    SUGGESTIONS.forEach(s => {
+    chatMeta.suggestions.forEach(s => {
       suggestions.appendChild(el('button', { onclick: () => send(s) }, s));
     });
 
@@ -244,8 +327,8 @@
     document.body.appendChild(window_);
     window.__chatWindow = window_;
 
-    // Greeting
-    renderMessage('bot', "I've read the blueprint docs — research synthesis, design principles, CX strategy, roadmap, gaps, and feasibility. Ask about any decision, gap, or recommendation.");
+    // Greeting — manifest-derived; never claims docs that aren't deployed.
+    renderMessage('bot', chatMeta.greeting);
   }
 
   function toggle() {
@@ -254,5 +337,17 @@
     if (isOpen && inputEl) inputEl.focus();
   }
 
-  document.addEventListener('DOMContentLoaded', buildWindow);
+  document.addEventListener('DOMContentLoaded', async () => {
+    let manifest = null;
+    try {
+      const res = await fetch('/_meta/index.json');
+      if (res.ok) manifest = await res.json();
+    } catch { /* file:// or missing manifest — defaults stand */ }
+    // ADR-0010: no manifest opt-in (chat.access: open-capped) → no widget.
+    // 'turnstile' declared but its widget half is d2 — don't mount a chat that
+    // would 403 on every send.
+    if (chatAccessMode(manifest) !== 'open-capped') return;
+    chatMeta = deriveChatMeta(manifest);
+    buildWindow();
+  });
 })();
