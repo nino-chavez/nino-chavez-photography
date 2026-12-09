@@ -56,7 +56,7 @@ prototype:
   portal_dir: "portal"
 
 # Methodology pin read by the SessionStart hook.
-methodology_version: "0.8.5"
+methodology_version: "0.8.7"
 
 execution:
   depth: standard
