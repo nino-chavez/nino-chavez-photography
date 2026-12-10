@@ -50,7 +50,6 @@
 	let loadedPhotos = $state(untrack(() => data.photos));
 	let nextPage = $state(2);
 	let loadingMore = $state(false);
-	let loadingAll = $state(false);
 
 	// Video player state
 	let activeVideo = $state<Video | null>(null);
@@ -92,21 +91,17 @@
 		document.getElementById(id)?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
 	}
 
-	// Client-side search filters the full loaded set. When a query goes active we
-	// pull any not-yet-loaded pages first (see $effect below), so search always
-	// covers the whole album rather than just the first page.
+	// The server searches the whole album ($lib/albums/album-search.server): photo numbers and
+	// caption words as text, and words that name a category, play or jersey as those tags.
+	// Results for the last finished query stay on screen while the next one runs.
 	let searchQuery = $state('');
+	const activeQuery = $derived(searchQuery.trim());
+	let searchResults = $state<Photo[] | null>(null);
+	let searching = $state(false);
+	let searchFailed = $state(false);
+	const SEARCH_DELAY_MS = 250;
 
-	let displayPhotos = $derived.by(() => {
-		if (!searchQuery.trim()) return loadedPhotos;
-
-		const query = searchQuery.toLowerCase();
-		return loadedPhotos.filter((photo) =>
-			photo.title?.toLowerCase().includes(query) ||
-			photo.caption?.toLowerCase().includes(query) ||
-			photo.image_key?.toLowerCase().includes(query)
-		);
-	});
+	let displayPhotos = $derived(activeQuery ? (searchResults ?? []) : loadedPhotos);
 
 	const albumDateLabel = $derived(albumNameDateLabel(data.albumName));
 	const albumDisplay = $derived(splitAlbumNameForDisplay(data.albumName));
@@ -155,8 +150,7 @@
 		selectedPhotoIndex = newIndex;
 	}
 
-	// Fetch one album page in order and append it to the loaded list. Returns the
-	// fetched photos (empty on failure) so loadAllRemaining can drain the album.
+	// Fetch one album page in order. Returns the fetched photos (empty on failure).
 	async function fetchPage(page: number): Promise<Photo[]> {
 		const res = await fetch(
 			`${base}/api/album-photos?albumKey=${encodeURIComponent(data.albumKey)}&page=${page}`
@@ -184,38 +178,38 @@
 		}
 	}
 
-	// Pull every remaining page so a search covers the whole album, not just the
-	// pages already loaded. Albums top out in the low hundreds, so this is a few
-	// requests at most.
-	async function loadAllRemaining() {
-		if (loadingAll || !hasMore) return;
-		loadingAll = true;
-		try {
-			let page = nextPage;
-			const acc: Photo[] = [];
-			while (loadedPhotos.length + acc.length < data.totalCount) {
-				const photos = await fetchPage(page);
-				if (photos.length === 0) break;
-				acc.push(...photos);
-				page += 1;
-			}
-			if (acc.length > 0) {
-				loadedPhotos = [...loadedPhotos, ...acc];
-				nextPage = page;
-			}
-		} catch (err) {
-			console.error('[album] loadAllRemaining failed', err);
-		} finally {
-			loadingAll = false;
-		}
-	}
-
-	// When a search goes active, make sure the whole album is loaded so the filter
-	// can't silently miss matches on not-yet-loaded pages.
+	// Search once typing pauses; a newer query cancels the one in flight.
 	$effect(() => {
-		if (searchQuery.trim() && hasMore && !loadingAll) {
-			void loadAllRemaining();
+		const query = activeQuery;
+		if (!query) {
+			searchResults = null;
+			searching = false;
+			searchFailed = false;
+			return;
 		}
+		searching = true;
+		const controller = new AbortController();
+		const timer = setTimeout(async () => {
+			try {
+				const res = await fetch(
+					`${base}/api/album-photos?albumKey=${encodeURIComponent(data.albumKey)}&q=${encodeURIComponent(query)}`,
+					{ signal: controller.signal }
+				);
+				const body = res.ok ? ((await res.json()) as { photos?: Photo[] }) : null;
+				searchResults = body?.photos ?? [];
+				searchFailed = !res.ok;
+			} catch (err) {
+				if (controller.signal.aborted) return;
+				console.error('[album] search failed', err);
+				searchResults = [];
+				searchFailed = true;
+			}
+			searching = false;
+		}, SEARCH_DELAY_MS);
+		return () => {
+			clearTimeout(timer);
+			controller.abort();
+		};
 	});
 
 	function handleLightboxClose() {
@@ -275,7 +269,8 @@
 			</div>
 			{#if searchQuery.trim()}
 				<p class="search-status" aria-live="polite">
-					{#if loadingAll}Loading all {data.totalCount.toLocaleString()} photos to search…
+					{#if searching}Searching this album…
+					{:else if searchFailed}Search is not working right now. Try again in a moment.
 					{:else}{displayPhotos.length.toLocaleString()} {displayPhotos.length === 1 ? 'photo' : 'photos'} found{/if}
 				</p>
 			{/if}
@@ -343,7 +338,7 @@
 			</div>
 
 			<!-- Load more — appends in place; videos above never re-render. Hidden
-			     during search since the $effect loads the whole album to filter. -->
+			     during search, which returns every match at once. -->
 			{#if hasMore && !searchQuery.trim()}
 				<div class="mt-8">
 					<LoadMoreButton
@@ -355,7 +350,7 @@
 					/>
 				</div>
 			{/if}
-		{:else if !hasVideos}
+		{:else if !hasVideos && !searching}
 			<!-- Empty State (only show if no videos either) -->
 				<div style="animation: fade-in 0.3s ease-out forwards">
 					<Card padding="lg" class="text-center">

@@ -1,5 +1,6 @@
 import { json } from '@sveltejs/kit';
-import { fetchAlbumPhotosForDownload, fetchPhotos, ALBUM_PHOTO_SORT } from '$lib/supabase/server';
+import { fetchAlbumPhotosForDownload, fetchPhotos, transformPhotoRow, ALBUM_PHOTO_SORT } from '$lib/supabase/server';
+import { searchAlbumPhotoRows } from '$lib/albums/album-search.server';
 import { createSupabaseAdminClient } from '$lib/supabase/server-ssr';
 import { isValidAlbumKey } from '$lib/albums/album-key';
 import { ALBUM_PHOTO_PAGE_SIZE } from '$lib/albums/pagination';
@@ -23,7 +24,7 @@ const NO_CACHE_HEADERS = { 'cache-control': 'private, no-store' };
 
 // GET /api/album-photos?albumKey=...
 //
-// Two modes, keyed off the `page` param:
+// Three modes, keyed off the `q` and `page` params:
 //
 // 1. No `page` (legacy): returns the full download manifest
 //    (cf_image_id + image_key only) consumed by BulkDownloadButton — on the album page and on
@@ -37,6 +38,10 @@ const NO_CACHE_HEADERS = { 'cache-control': 'private, no-store' };
 //    here. Both the public album page (`[slug]/+page.svelte` fetchPage) and the share page
 //    (`share/[token]/+page.svelte` fetchPage) use ALBUM_PHOTO_SORT and ALBUM_PHOTO_PAGE_SIZE,
 //    so the accumulated list stays contiguous across either caller.
+//
+// 3. With `q`: every photo in the album matching the album page's search box, in album order
+//    ($lib/albums/album-search.server). Never cached: a shared cache keyed on free text is one any
+//    visitor can fill.
 export const GET: RequestHandler = async ({ url }) => {
 	const albumKey = url.searchParams.get('albumKey');
 
@@ -58,6 +63,16 @@ export const GET: RequestHandler = async ({ url }) => {
 	// for pages beyond the one it rendered server-side. Both are single-album-by-key reads, so the
 	// service_role client here is exactly as scoped for one caller as the other.
 	const admin = createSupabaseAdminClient();
+
+	const searchParam = url.searchParams.get('q');
+	if (searchParam !== null) {
+		try {
+			const rows = await searchAlbumPhotoRows(admin, albumKey, searchParam);
+			return json({ photos: rows.map(transformPhotoRow) }, { headers: NO_CACHE_HEADERS });
+		} catch {
+			return json({ error: 'Album search is unavailable' }, { status: 503, headers: NO_CACHE_HEADERS });
+		}
+	}
 
 	const pageParam = url.searchParams.get('page');
 	if (pageParam === null) {
