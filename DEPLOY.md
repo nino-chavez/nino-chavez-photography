@@ -103,8 +103,8 @@ then with Nino's approval `--write` (see the header of the script). It is idempo
 Three Workers deploy separately from the Pages app:
 - `cloudflare-worker/album-zip/` — builds album ZIP downloads at `zip.ninochavez.co`. Deploys by
   hand: `npm run worker:deploy`.
-- `cloudflare-worker/analytics-intelligence/` — every minute, calls the app's
-  `/api/analytics/intelligence/jobs` to run queued report jobs. Deploys from
+- `cloudflare-worker/analytics-intelligence/` — every five minutes, calls the app's
+  `/api/analytics/intelligence/jobs` to run queued report jobs (saved reports refresh hourly). Deploys from
   `.github/workflows/deploy-analytics-intelligence.yml` on a push to `main` that changes its folder
   or that workflow.
 - `cloudflare-worker/analytics-relay/` — every five minutes, calls `/api/internal/analytics-posthog`

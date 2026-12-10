@@ -38,8 +38,8 @@ export type IntelligenceJourneys = (scope: IntelligenceScope) => Promise<Intelli
 /** This allowlist is the provider contract, never a client-supplied operation. */
 export const FIXED_INTELLIGENCE_JOURNEYS = POSTHOG_JOURNEY_REPORTS;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
-// A one-minute wake-up drains bounded work; saved standard reports refresh at
-// most every fifteen minutes. SQL prioritizes interactive and due-period work.
+// Each wake-up (INTELLIGENCE_WAKE_MINUTES) drains bounded work; saved reports refresh at
+// most hourly (INTELLIGENCE_REFRESH_CADENCE_SECONDS). SQL prioritizes interactive and due-period work.
 const REFRESH_CADENCE_SECONDS = INTELLIGENCE_REFRESH_CADENCE_SECONDS;
 const PROVIDER_PENDING_RETRY_SECONDS = 5 * 60;
 const MAX_CATCHUP_PERIODS = 4;

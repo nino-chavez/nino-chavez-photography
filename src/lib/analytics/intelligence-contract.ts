@@ -195,8 +195,14 @@ export interface AssistantAnswer {
 }
 
 export const INTELLIGENCE_RULE_VERSION = 4;
-/** How often the scheduler refreshes a saved scope. The worker wakes every minute; a scope is re-queued once its pointer is this old. */
-export const INTELLIGENCE_REFRESH_CADENCE_SECONDS = 15 * 60;
+/** How often the intelligence Worker wakes the jobs endpoint. Its cron in cloudflare-worker/analytics-intelligence/wrangler.toml must match. */
+export const INTELLIGENCE_WAKE_MINUTES = 5;
+/**
+ * How often the scheduler refreshes a saved scope; a scope is re-queued once its pointer is this old. Hourly, because
+ * every standard scope ends on a completed day and only launch scopes change during a day. About 24 scopes an hour
+ * against 4 claims a wake-up, 12 wake-ups an hour (48 slots), leaves room for retries and new launches.
+ */
+export const INTELLIGENCE_REFRESH_CADENCE_SECONDS = 60 * 60;
 /** Fewest actions a rule may state a change, rank or rate from. Shared by the calendar and launch rules. */
 export const minimumSample = 20;
 export const INTELLIGENCE_PAGE_SIZE = 20;

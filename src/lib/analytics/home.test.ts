@@ -527,13 +527,13 @@ test('Home places at most three findings, each on the card of the launch it conc
 	assert.deepEqual(none[0].findings, []);
 });
 
-test('findings say when they were last checked: fresh, late past four refresh cadences, and unknown', async () => {
+test('findings say when they were last checked: fresh, late past two refresh cadences, and unknown', async () => {
 	const { findingsCheck, FINDINGS_LATE_AFTER_MS, placeFindings } = await import('./home');
-	assert.equal(FINDINGS_LATE_AFTER_MS, 60 * 60_000);
+	assert.equal(FINDINGS_LATE_AFTER_MS, 2 * 60 * 60_000);
 	assert.deepEqual(findingsCheck('2026-10-06T16:45:00Z', '2026-10-06T17:00:00Z', '2026-10-06'), { text: 'Last checked 11:45 AM Chicago time.', late: false });
-	assert.deepEqual(findingsCheck('2026-10-06T16:00:00Z', '2026-10-06T17:00:00Z', '2026-10-06'), { text: 'Last checked 11:00 AM Chicago time.', late: false }, 'exactly an hour is not late');
-	assert.deepEqual(findingsCheck('2026-10-06T15:59:00Z', '2026-10-06T17:00:00Z', '2026-10-06'), { text: 'Last checked 10:59 AM Chicago time, more than an hour ago. These may be out of date.', late: true });
-	assert.deepEqual(findingsCheck('2026-10-04T03:00:00Z', '2026-10-06T17:00:00Z', '2026-10-06'), { text: 'Last checked Oct 3, 10:00 PM Chicago time, more than an hour ago. These may be out of date.', late: true });
+	assert.deepEqual(findingsCheck('2026-10-06T15:00:00Z', '2026-10-06T17:00:00Z', '2026-10-06'), { text: 'Last checked 10:00 AM Chicago time.', late: false }, 'exactly two hours is not late');
+	assert.deepEqual(findingsCheck('2026-10-06T14:59:00Z', '2026-10-06T17:00:00Z', '2026-10-06'), { text: 'Last checked 9:59 AM Chicago time, more than two hours ago. These may be out of date.', late: true });
+	assert.deepEqual(findingsCheck('2026-10-04T03:00:00Z', '2026-10-06T17:00:00Z', '2026-10-06'), { text: 'Last checked Oct 3, 10:00 PM Chicago time, more than two hours ago. These may be out of date.', late: true });
 	assert.deepEqual(findingsCheck(null, '2026-10-06T17:00:00Z', '2026-10-06'), { text: 'When these were last checked is not known, so they may be out of date.', late: true });
 	const f = { id: 'x', rule: 'launch_reach', target: { kind: 'album' as const, albumKey: 'A' }, title: '', explanation: '', action: '', evidence: { windows: { current: { start: '2026-10-01', end: '2026-10-01' } }, cutoff: null, coverage: 'complete' as const, units: '', strength: 'limited' as const }, reportHref: '/', status: 'open' as const };
 	const late = findingsCheck(null, '2026-10-06T17:00:00Z', '2026-10-06');

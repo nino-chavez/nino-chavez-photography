@@ -59,8 +59,8 @@ export const POST: RequestHandler = async ({ request, setHeaders }) => {
 		};
 		// Launch recaps replaced the daily and weekly briefs. A recap that is due is built here, one per wake-up, and that
 		// wake-up skips the refresh jobs: a request that built a recap measured 16 outbound requests in all, and the refresh
-		// jobs can spend more than the Free plan's 50 on their own (see the README's subrequest arithmetic). The jobs run again the
-		// next minute, so a refresh is late by one minute on the few mornings a recap is due. A wake-up that finds nothing
+		// jobs can spend more than the Free plan's 50 on their own (see the README's subrequest arithmetic). The jobs run again at the
+		// next wake-up (INTELLIGENCE_WAKE_MINUTES), so a refresh is that much late on the few mornings a recap is due. A wake-up that finds nothing
 		// to build, or only has to wait for records, costs a few reads and runs the jobs as always. A failure here is
 		// counted and never stops the delivery below; the recap is tried again until its checkpoint lapses.
 		let recaps: RecapRunResult | { error: 'launches_unavailable' };

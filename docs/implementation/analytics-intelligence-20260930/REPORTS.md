@@ -6,8 +6,8 @@ both verifies a destination and enables that channel.
 
 ## What runs
 
-The intelligence Worker wakes the protected jobs endpoint every minute.
-It is enabled after the migrations and a successful protected endpoint check. Standard snapshot refresh remains every fifteen minutes. The endpoint accepts
+The intelligence Worker wakes the protected jobs endpoint every five minutes.
+It is enabled after the migrations and a successful protected endpoint check. Standard snapshot refresh is hourly (2026-12-09: every standard scope ends on a completed day, so fifteen-minute refreshes recomputed the same answer). The endpoint accepts
 only the existing scheduler token, never a browser session.
 
 The scheduler uses America/Chicago. At 08:00 it creates that local day's daily brief. Weekly briefs keep a Monday period key and use seven-day scopes. Gallery windows end the day before the intended morning; site sources retain their actual complete UTC windows. Late site catch-up uses the available rolling source at calculation time, not an invented historical reconstruction. Each brief preserves its actual source dates and cutoff.

@@ -32,11 +32,11 @@ export const HOME_LAUNCH_CARDS = 3;
 export const HOME_FINDINGS = 3;
 /**
  * Findings checked longer ago than this are said to be possibly out of date. The scheduler re-checks a scope every
- * 15 minutes (INTELLIGENCE_REFRESH_CADENCE_SECONDS). A normal check can be later than that by the queue (about 25
- * scopes at 4 a minute, so a few minutes) and by a failed refresh's retries (30 s doubling: 1, 2, 4, 8 minutes).
- * Four cadences, one hour, clears all of that, so a check older than an hour means the worker has stalled.
+ * hour (INTELLIGENCE_REFRESH_CADENCE_SECONDS). A normal check can be later than that by the queue (about 25 scopes
+ * at 4 every 5 minutes, so up to half an hour) and by a failed refresh's retries (30 s doubling: 1, 2, 4, 8 minutes).
+ * Two cadences, two hours, clears all of that, so a check older than two hours means the worker has stalled.
  */
-export const FINDINGS_LATE_AFTER_MS = 4 * INTELLIGENCE_REFRESH_CADENCE_SECONDS * 1000;
+export const FINDINGS_LATE_AFTER_MS = 2 * INTELLIGENCE_REFRESH_CADENCE_SECONDS * 1000;
 /** The current day's counts refresh every 30 minutes; two missed runs plus slack. The same limit the intelligence evidence uses (`gallery_summary_overdue`). */
 export const REFRESH_STALE_MS = 75 * 60_000;
 export const SPARK_DAYS = 7;
@@ -78,7 +78,7 @@ export interface FindingsCheck { text: string; late: boolean }
 export function findingsCheck(checkedAt: string | null, now: string, today: string): FindingsCheck {
 	if (!checkedAt || Number.isNaN(Date.parse(checkedAt))) return { text: 'When these were last checked is not known, so they may be out of date.', late: true };
 	const time = `${chicagoTime(checkedAt, today)} Chicago time`;
-	if (Date.parse(now) - Date.parse(checkedAt) > FINDINGS_LATE_AFTER_MS) return { text: `Last checked ${time}, more than an hour ago. These may be out of date.`, late: true };
+	if (Date.parse(now) - Date.parse(checkedAt) > FINDINGS_LATE_AFTER_MS) return { text: `Last checked ${time}, more than two hours ago. These may be out of date.`, late: true };
 	return { text: `Last checked ${time}.`, late: false };
 }
 /** The mark beside a recovered date, or nothing when the page says once that every date here was recovered (`recoveredDates`). */

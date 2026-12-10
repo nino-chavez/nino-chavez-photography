@@ -1,14 +1,12 @@
 {
   "version": 1,
   "surface": "gallery interface",
-  "reviewedAt": "2026-11-19T15:26:52.694Z",
-  "reviewedBy": "Claude Opus 5.5 (agent), for Nino Chavez",
-  "method": "Server-only change in src/routes: the engagement endpoint and the album and photo page loaders now take the visitor identifier from a keyed server helper, and record nothing when the key is not configured. No markup, copy, style or client behavior changed, so no screen was walked; checked by svelte-check (0 errors), the unit tests and the production build. Not covered: the production check of these paths, which runs after this deploy.",
-  "sourceDigest": "sha256:6949e3dd3dd83d530e9a5513fbadc7ea4524998c5f91ce3ec004fb71dc15c3d7",
+  "reviewedAt": "2026-12-10T01:41:10.989Z",
+  "reviewedBy": "Claude (agent), for Nino Chavez",
+  "method": "Comment-only change in src/routes: the intelligence jobs endpoint's comment now names the wake-up interval instead of 'the next minute'. No markup, copy, style or client behavior in the gallery changed, so no screen was walked; checked by svelte-check (0 errors), the analytics unit tests (581 pass) and the production build. Not covered: the analytics dashboard's two changed notes (stale-findings and recap-waiting text), which live under src/lib/analytics and were checked by their unit tests, not in a rendered page.",
+  "sourceDigest": "sha256:595c49f1e279f1204bd159cd3742916e7d125236ea0eb09b357f49a1e7dc558b",
   "sourceFiles": 205,
   "scope": [
-    "engagement endpoint",
-    "album page loader",
-    "photo page loader"
+    "intelligence jobs endpoint comment"
   ]
 }
