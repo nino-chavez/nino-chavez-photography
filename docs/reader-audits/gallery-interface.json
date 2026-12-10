@@ -1,12 +1,14 @@
 {
   "version": 1,
   "surface": "gallery interface",
-  "reviewedAt": "2026-12-10T02:10:50.813Z",
+  "reviewedAt": "2026-12-10T02:53:27.024Z",
   "reviewedBy": "Claude (agent), for Nino Chavez",
-  "method": "Server-only change in src/routes: the chat's jersey lookup now loads the RPC's hits by photo_id instead of image_key, and always applies the unlisted-album filter. No markup, copy, style or client behavior changed, so no screen was walked. Checked by svelte-check (0 errors), the production build, and read-only production queries: over every jersey number at the chat's 100-hit limit, loading by image_key added 96 photos without that jersey (41 numbers); by photo_id it adds none and returns no unlisted photo. Not covered: a live chat conversation, which runs after this deploy.",
-  "sourceDigest": "sha256:bd465da83cbafbecb2ca7c54c7c46465b5c8dc813955708595d74d3daf6c9172",
+  "method": "Walked a local dev build against the production database after the migration was applied, in headless Chrome at 390x844 and 1440x900, and looked at the captures. /explore search, 5 queries (player diving for the ball, team celebration hug, blocking at the net, huddle, red jersey serving): the same 24 photos as the live site for each. Find similar for photo 9385c512 (file name DSC00255, which also exists in another album): vector search returned 24 photos, not the source; opening a result shows the lightbox with a find-similar link that carries the photo id. An old link carrying a file name (similar_to=DSC00255) still shows 24 photos from the quality fallback. Not covered: the chat's semantic search (no live chat conversation), screen readers, and real devices.",
+  "sourceDigest": "sha256:c9ae17a89e21f7a146ec3b7eb33f71314698acd62c38c583f95e58a97ca17077",
   "sourceFiles": 205,
   "scope": [
-    "chat jersey lookup"
+    "explore search",
+    "find similar",
+    "lightbox find-similar link"
   ]
 }
