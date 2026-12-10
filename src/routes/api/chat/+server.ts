@@ -206,17 +206,18 @@ export const POST: RequestHandler = async ({ request }) => {
 									});
 									if (!error && Array.isArray(data)) {
 										// match_photos returns no album_key → hydrate to exclude unlisted (privacy) and
-										// add cf_image_id/caption. Preserve similarity order; trim to 12.
-										const orderedKeys: string[] = data.map((d: { image_key: string }) => d.image_key);
+										// add cf_image_id/caption, by photo_id (image_key repeats across albums).
+										// Preserve similarity order; trim to 12.
+										const orderedIds: string[] = data.map((d: { photo_id: string }) => d.photo_id);
 										const hq = supabase
 											.from(PHOTOS_READ)
 											.select(CHAT_PHOTO_COLUMNS)
-											.in('image_key', orderedKeys)
+											.in('photo_id', orderedIds)
 											.not('sharpness', 'is', null);
 										const { data: rows } = await excludeUnlisted(hq, await getUnlistedAlbumKeys());
-										const rank = new Map(orderedKeys.map((k, i) => [k, i]));
+										const rank = new Map(orderedIds.map((id, i) => [id, i]));
 										const ranked = ((rows ?? []) as ChatPhotoRow[])
-											.sort((a, b) => (rank.get(a.image_key) ?? 0) - (rank.get(b.image_key) ?? 0))
+											.sort((a, b) => (rank.get(a.photo_id) ?? 0) - (rank.get(b.photo_id) ?? 0))
 											.slice(0, 12);
 										const photos = await shapePhotos(ranked);
 										console.log(`Semantic caption search "${query}" → ${photos.length} photos (unlisted excluded).`);
