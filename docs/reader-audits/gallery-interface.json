@@ -1,13 +1,12 @@
 {
   "version": 1,
   "surface": "gallery interface",
-  "reviewedAt": "2026-12-10T01:58:43.781Z",
+  "reviewedAt": "2026-12-10T02:10:50.813Z",
   "reviewedBy": "Claude (agent), for Nino Chavez",
-  "method": "Walked the album page search on a local dev build against the production database (JVA The Reckoning, 631 photos) at 390x844 and 1440x900 in headless Chrome, and looked at the captures. Queries and counts, before (live site) to after: celebration 0 to 37, celebrating 0 to 37, block 44 to 63, #12 16 to 24, huddle 26 to 26, bench 11 to 11, DSC00825 1 to 1, 00825 1 to 1, zzqx 0 to 0 with the empty state. Saw the 'Searching this album…' status while a query runs, opened the lightbox from a search result, and cleared the search back to the 48-photo first page with Load more. Not covered: the share page (no search box), the search-failure status text (only reached by a server error), screen readers, and real devices.",
-  "sourceDigest": "sha256:1b47e9d4d0cddf0bc2ebb9219c72224d54c19cf163e114387277931a130bf935",
+  "method": "Server-only change in src/routes: the chat's jersey lookup now loads the RPC's hits by photo_id instead of image_key, and always applies the unlisted-album filter. No markup, copy, style or client behavior changed, so no screen was walked. Checked by svelte-check (0 errors), the production build, and read-only production queries: over every jersey number at the chat's 100-hit limit, loading by image_key added 96 photos without that jersey (41 numbers); by photo_id it adds none and returns no unlisted photo. Not covered: a live chat conversation, which runs after this deploy.",
+  "sourceDigest": "sha256:bd465da83cbafbecb2ca7c54c7c46465b5c8dc813955708595d74d3daf6c9172",
   "sourceFiles": 205,
   "scope": [
-    "album page search",
-    "album-photos search endpoint"
+    "chat jersey lookup"
   ]
 }
