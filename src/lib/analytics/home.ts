@@ -33,7 +33,7 @@ export const HOME_FINDINGS = 3;
 /**
  * Findings checked longer ago than this are said to be possibly out of date. The scheduler re-checks a scope every
  * hour (INTELLIGENCE_REFRESH_CADENCE_SECONDS). A normal check can be later than that by the queue (about 25 scopes
- * at 4 every 5 minutes, so up to half an hour) and by a failed refresh's retries (30 s doubling: 1, 2, 4, 8 minutes).
+ * queued every 5 minutes and claimed 4 a minute, so a few minutes) and by a failed refresh's retries (30 s doubling: 1, 2, 4, 8 minutes).
  * Two cadences, two hours, clears all of that, so a check older than two hours means the worker has stalled.
  */
 export const FINDINGS_LATE_AFTER_MS = 2 * INTELLIGENCE_REFRESH_CADENCE_SECONDS * 1000;

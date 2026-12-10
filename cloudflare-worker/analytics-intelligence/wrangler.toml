@@ -8,8 +8,8 @@ preview_urls = false
 ANALYTICS_INTELLIGENCE_ENABLED = "true"
 
 [triggers]
-# Every 5 minutes: INTELLIGENCE_WAKE_MINUTES in src/lib/analytics/intelligence-contract.ts.
-crons = ["*/5 * * * *"]
+# Every minute; most wake-ups only claim queued jobs (INTELLIGENCE_FULL_PASS_MINUTES in src/lib/analytics/intelligence-contract.ts).
+crons = ["* * * * *"]
 
 [observability]
 enabled = true

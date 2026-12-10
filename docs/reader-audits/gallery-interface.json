@@ -1,12 +1,12 @@
 {
   "version": 1,
   "surface": "gallery interface",
-  "reviewedAt": "2026-12-10T01:41:10.989Z",
+  "reviewedAt": "2026-12-10T01:45:10.952Z",
   "reviewedBy": "Claude (agent), for Nino Chavez",
-  "method": "Comment-only change in src/routes: the intelligence jobs endpoint's comment now names the wake-up interval instead of 'the next minute'. No markup, copy, style or client behavior in the gallery changed, so no screen was walked; checked by svelte-check (0 errors), the analytics unit tests (581 pass) and the production build. Not covered: the analytics dashboard's two changed notes (stale-findings and recap-waiting text), which live under src/lib/analytics and were checked by their unit tests, not in a rendered page.",
-  "sourceDigest": "sha256:595c49f1e279f1204bd159cd3742916e7d125236ea0eb09b357f49a1e7dc558b",
+  "method": "Server-only change in src/routes: the intelligence jobs endpoint now does cleanup, recaps, refresh queueing and delivery only on every fifth minute and only claims queued jobs on the others; its indentation was normalized to tabs. No gallery markup, copy, style or client behavior changed, so no screen was walked; checked by svelte-check (0 errors), the analytics unit tests (583 pass), the job-runner tests (including a planted failure for the new gate) and the production build. Not covered: the analytics dashboard's two changed notes (stale-findings and recap-waiting text), which live under src/lib/analytics and were checked by their unit tests, not in a rendered page; the production behavior, checked after deploy.",
+  "sourceDigest": "sha256:52471e152b9bba6dc332da1049e3d821e78f51e5db293373a04c530c80e55d76",
   "sourceFiles": 205,
   "scope": [
-    "intelligence jobs endpoint comment"
+    "intelligence jobs endpoint"
   ]
 }

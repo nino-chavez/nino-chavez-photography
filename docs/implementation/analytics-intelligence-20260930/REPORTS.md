@@ -6,7 +6,7 @@ both verifies a destination and enables that channel.
 
 ## What runs
 
-The intelligence Worker wakes the protected jobs endpoint every five minutes.
+The intelligence Worker wakes the protected jobs endpoint every minute. Each wake-up claims queued jobs; every fifth minute is also the full pass (cleanup, recaps, queueing refreshes, delivery).
 It is enabled after the migrations and a successful protected endpoint check. Standard snapshot refresh is hourly (2026-12-09: every standard scope ends on a completed day, so fifteen-minute refreshes recomputed the same answer). The endpoint accepts
 only the existing scheduler token, never a browser session.
 
