@@ -1,3 +1,4 @@
+import { INTELLIGENCE_FULL_PASS_MINUTES } from './intelligence-contract';
 import { formatDay } from './launch-recap';
 import { chicagoDay, RECAP_CATCH_UP_DAYS, RECAP_CHECKPOINTS, RECAP_SETTLE_HOURS, recapSlot, type RecapCheckpoint, type RecapLaunch, type RecapSlot } from './launch-recap-schedule';
 import { dueWords, recapTitle, type RecapEvidence } from './launch-recap-text';
@@ -53,7 +54,7 @@ export interface RecapListInput {
 }
 
 export const UNREADABLE_NOTE = 'Stored recaps could not be read. This is not a report that none exist.';
-export const WAITING_NOTE = `Not stored yet. It waits for complete records for its days, up to ${RECAP_SETTLE_HOURS} hours, then is stored saying what is missing. It is tried again every minute for ${RECAP_CATCH_UP_DAYS} days.`;
+export const WAITING_NOTE = `Not stored yet. It waits for complete records for its days, up to ${RECAP_SETTLE_HOURS} hours, then is stored saying what is missing. It is tried again every ${INTELLIGENCE_FULL_PASS_MINUTES} minutes for ${RECAP_CATCH_UP_DAYS} days.`;
 export const MISSING_NOTE = `No recap was written. It was not stored within ${RECAP_CATCH_UP_DAYS} days of its due time.`;
 
 const FLAG_WRITTEN_LATER = 'Written later from the records';

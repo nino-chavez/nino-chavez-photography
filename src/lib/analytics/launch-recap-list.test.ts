@@ -49,7 +49,7 @@ test('a visitor sees stored recaps and ones still to come, and nothing else', ()
 test('the owner is told why a recap is missing only when that means something', () => {
 	const waiting = recapRows({ launch: JCA, now: at('2026-09-28T14:00:00Z'), stored: [], owner: true });
 	assert.deepEqual(waiting.map((row) => [row.state, row.note]), [['waiting', WAITING_NOTE], ['upcoming', null]]);
-	assert.equal(WAITING_NOTE, 'Not stored yet. It waits for complete records for its days, up to 6 hours, then is stored saying what is missing. It is tried again every minute for 3 days.');
+	assert.equal(WAITING_NOTE, 'Not stored yet. It waits for complete records for its days, up to 6 hours, then is stored saying what is missing. It is tried again every 5 minutes for 3 days.');
 	const missing = recapRows({ launch: JCA, now: at('2026-10-20T15:00:00Z'), stored: [], owner: true });
 	assert.deepEqual(missing.map((row) => [row.state, row.when, row.note]), [['missing', 'Was due Sep 28', MISSING_NOTE], ['missing', 'Was due Oct 2', MISSING_NOTE]]);
 	assert.equal(MISSING_NOTE, 'No recap was written. It was not stored within 3 days of its due time.');

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { loadFixedIntelligenceJourneys, runIntelligenceJobs } from './intelligence-jobs.server';
-import type { IntelligenceReport, IntelligenceScope } from './intelligence-contract';
+import { isIntelligenceFullPass, type IntelligenceReport, type IntelligenceScope } from './intelligence-contract';
 
 const scope = { kind: 'sites' as const, period: 7 as const, section: 'all' as const };
 const report = (current: IntelligenceScope = scope, snapshotId = 'snapshot-a'): IntelligenceReport => ({ snapshotId, scope: current, generatedAt: '2026-09-30T14:00:00.000Z', cutoff: '2026-09-29T23:59:59.000Z', coverage: 'complete', findings: [], suppressions: [], actions: [], briefs: [], page: 0, pageCount: 1, owner: false });
@@ -18,7 +18,7 @@ test('separate snapshots sharing a timestamp finish and record lifecycle by repo
 	const result = await runIntelligenceJobs(client, { refreshIntelligence: async (_client, current) => report(current, current.kind === 'sites' && current.period === 7 ? 'snapshot-a' : 'snapshot-b') }, async () => ({ journeys: {}, providerQueries: 0, providerPending: false }), { now: new Date('2026-09-30T15:00:00.000Z'), concurrency: 1 });
 	assert.deepEqual(result, { claimed: 2, refreshed: 2, retried: 0, providerQueries: 0, deferred: 0 });
 	const prepared = calls.find((call) => call.name === 'analytics_prepare_intelligence_periods')?.args;
-	assert.equal(prepared?.p_refresh_cadence_seconds, 900);
+	assert.equal(prepared?.p_refresh_cadence_seconds, 3600);
 	assert.equal(prepared?.p_provider_pending_retry_seconds, 300);
 	assert.equal(prepared?.p_max_catchup_periods, 4);
 	// Launch recaps replaced the daily and weekly briefs: no scheduled brief period is ever requested.
@@ -140,4 +140,21 @@ test('a daily or weekly job left from before recaps is handed back, never refres
 	assert.equal(result.claimed, 1);
 	const handedBack = calls.filter((call) => call.name === 'analytics_finish_intelligence_job' && call.args?.p_error_code === 'brief_kind_retired');
 	assert.deepEqual(handedBack.map((call) => [call.args?.p_job_id, call.args?.p_status]), [['old-daily', 'retry'], ['old-weekly', 'retry']]);
+});
+
+test('a claim-only wake-up queues no refreshes and reads no launches, but still runs what is queued', async () => {
+	const calls: string[] = [];
+	let launchReads = 0;
+	const client = { rpc: async (name: string) => { calls.push(name); return name === 'analytics_claim_intelligence_jobs' ? { data: [refreshJob('job-a')], error: null } : { data: null, error: null }; } } as never;
+	const result = await runIntelligenceJobs(client, { refreshIntelligence: async () => report() }, async () => ({ journeys: {}, providerQueries: 0, providerPending: false }), { now: new Date('2026-10-06T17:01:00Z'), prepare: false, launchScopes: async () => { launchReads += 1; return []; } });
+	assert.equal(launchReads, 0);
+	assert.ok(!calls.includes('analytics_prepare_intelligence_periods'));
+	assert.deepEqual(result, { claimed: 1, refreshed: 1, retried: 0, providerQueries: 0, deferred: 0 });
+});
+
+test('the full pass falls on every fifth UTC minute', () => {
+	assert.equal(isIntelligenceFullPass(new Date('2026-10-06T13:00:07Z')), true, '08:00 Chicago, when recaps come due');
+	assert.equal(isIntelligenceFullPass(new Date('2026-10-06T13:05:00Z')), true);
+	assert.equal(isIntelligenceFullPass(new Date('2026-10-06T13:01:00Z')), false);
+	assert.equal(isIntelligenceFullPass(new Date('2026-10-06T13:59:59Z')), false);
 });

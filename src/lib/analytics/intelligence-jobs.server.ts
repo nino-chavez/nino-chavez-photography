@@ -38,8 +38,8 @@ export type IntelligenceJourneys = (scope: IntelligenceScope) => Promise<Intelli
 /** This allowlist is the provider contract, never a client-supplied operation. */
 export const FIXED_INTELLIGENCE_JOURNEYS = POSTHOG_JOURNEY_REPORTS;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
-// A one-minute wake-up drains bounded work; saved standard reports refresh at
-// most every fifteen minutes. SQL prioritizes interactive and due-period work.
+// Each wake-up drains bounded work; a full pass (INTELLIGENCE_FULL_PASS_MINUTES) also queues due refreshes, and saved
+// reports refresh at most hourly (INTELLIGENCE_REFRESH_CADENCE_SECONDS). SQL prioritizes interactive and due-period work.
 const REFRESH_CADENCE_SECONDS = INTELLIGENCE_REFRESH_CADENCE_SECONDS;
 const PROVIDER_PENDING_RETRY_SECONDS = 5 * 60;
 const MAX_CATCHUP_PERIODS = 4;
@@ -159,15 +159,18 @@ export async function runIntelligenceJobs(
 	client: SupabaseClient & IntelligenceJobRpcClient,
 	engine: IntelligenceEngine,
 	journeys: IntelligenceJourneys,
-	options: { now?: Date; limit?: number; deadlineMs?: number; concurrency?: number; launchScopes?: () => Promise<IntelligenceScope[]> } = {}
+	options: { now?: Date; limit?: number; deadlineMs?: number; concurrency?: number; launchScopes?: () => Promise<IntelligenceScope[]>; prepare?: boolean } = {}
 ): Promise<IntelligenceJobResult> {
 	const now = options.now ?? new Date();
 	const deadline = Date.now() + Math.min(Math.max(options.deadlineMs ?? 25_000, 1_000), 55_000);
 	const store = createIntelligenceJobStore(client);
-	// Launch scopes come from a database read. If it fails, the standard scopes and Home's scope still refresh.
-	let launchScopes: IntelligenceScope[] = [];
-	try { launchScopes = options.launchScopes ? await options.launchScopes() : []; } catch { launchScopes = [GALLERY_LAUNCH_SCOPE]; }
-	await store.prepare(now, launchScopes);
+	// Queueing due refreshes is the full pass's job; a claim-only wake-up skips it and the launch read it needs.
+	if (options.prepare !== false) {
+		// Launch scopes come from a database read. If it fails, the standard scopes and Home's scope still refresh.
+		let launchScopes: IntelligenceScope[] = [];
+		try { launchScopes = options.launchScopes ? await options.launchScopes() : []; } catch { launchScopes = [GALLERY_LAUNCH_SCOPE]; }
+		await store.prepare(now, launchScopes);
+	}
 	const jobs = await store.claim(options.limit ?? 4, now);
 	const result: IntelligenceJobResult = { claimed: jobs.length, refreshed: 0, retried: 0, providerQueries: 0, deferred: 0 };
 	let next = 0;

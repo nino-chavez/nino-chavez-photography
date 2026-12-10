@@ -104,7 +104,8 @@ Three Workers deploy separately from the Pages app:
 - `cloudflare-worker/album-zip/` — builds album ZIP downloads at `zip.ninochavez.co`. Deploys by
   hand: `npm run worker:deploy`.
 - `cloudflare-worker/analytics-intelligence/` — every minute, calls the app's
-  `/api/analytics/intelligence/jobs` to run queued report jobs. Deploys from
+  `/api/analytics/intelligence/jobs` to run queued report jobs. Every fifth minute is the full pass
+  (cleanup, recaps, queueing hourly refreshes, delivery); the others only claim queued jobs. Deploys from
   `.github/workflows/deploy-analytics-intelligence.yml` on a push to `main` that changes its folder
   or that workflow.
 - `cloudflare-worker/analytics-relay/` — every five minutes, calls `/api/internal/analytics-posthog`
