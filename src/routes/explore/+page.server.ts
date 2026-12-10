@@ -48,7 +48,7 @@ export const load: PageServerLoad = async ({ url, parent, setHeaders, platform, 
   let playTypeFilter = optionalKnownFilter(rawPlayTypeFilter, EXPLORE_FILTER_VALUES.play_type);
   let searchQuery = url.searchParams.get('q') || undefined;
 	const searchId = validSearchCorrelationId(url.searchParams.get('search_id'));
-  let similarToImageKey = url.searchParams.get('similar_to') || undefined;
+  let similarToPhotoId = url.searchParams.get('similar_to') || undefined;
   let jerseyFilter = url.searchParams.get('jersey') ? parseInt(url.searchParams.get('jersey')!) : undefined;
   const divisionFilter = optionalKnownFilter(rawDivisionFilter, EXPLORE_FILTER_VALUES.division);
   const levelFilter = optionalKnownFilter(rawLevelFilter, EXPLORE_FILTER_VALUES.level);
@@ -114,9 +114,9 @@ export const load: PageServerLoad = async ({ url, parent, setHeaders, platform, 
   let searchMode: 'structured' | 'semantic' | null = null;
   let parsedDescription = '';
 
-  if (similarToImageKey) {
+  if (similarToPhotoId) {
     // Use vector similarity search if requested
-    photos = await findSimilarPhotos(similarToImageKey, pageSize);
+    photos = await findSimilarPhotos(similarToPhotoId, pageSize);
     totalCount = photos.length;
   } else if (useJersey) {
     // Jersey filter → comprehensive sightings (RPC), not the sparse jersey_number column.
@@ -190,7 +190,7 @@ export const load: PageServerLoad = async ({ url, parent, setHeaders, platform, 
     searchMode,
 		parsedDescription,
 		searchError: null,
-    similarToImageKey,
+    similarToPhotoId,
   };
 
   function searchFailureResponse() {
@@ -201,7 +201,7 @@ export const load: PageServerLoad = async ({ url, parent, setHeaders, platform, 
 			selectedPlayType: playTypeFilter || null, selectedJerseyNumber: jerseyFilter || null,
 			selectedDivision: divisionFilter || null, selectedLevel: levelFilter || null,
 			filterCounts: Promise.resolve(baseFilterCounts), clearedFilters, searchQuery, searchId,
-			searchMode: null, parsedDescription: '', similarToImageKey,
+			searchMode: null, parsedDescription: '', similarToPhotoId,
 			searchError: { searchId, errorCode: 'search_unavailable' }
 		};
 	}

@@ -184,10 +184,10 @@
 		isTouch = isTouchDevice();
 	});
 
-	// "Find Similar" functionality — keyed by image_key (vector similarity), no longer
-	// emotion-styled (the emotion column is being dropped at the schema cutover).
+	// "Find Similar" names the source photo by its id: image_key is a camera file name that
+	// repeats across albums.
 	const findSimilarUrl = $derived(
-		photo?.image_key ? `${base}/explore?similar_to=${photo.image_key}` : null
+		photo?.id ? `${base}/explore?similar_to=${encodeURIComponent(photo.id)}` : null
 	);
 
 	// Share target for ShareMenu. An item with no image_key has no shareable URL —

@@ -1387,37 +1387,38 @@ export async function getAdjacentMonth(
  * Find similar photos using vector embeddings (SERVER-SIDE)
  * Uses the find_similar_photos RPC function which leverages pgvector
  */
-export async function findSimilarPhotos(imageKey: string, limit: number = 24): Promise<Photo[]> {
-  console.log(`[findSimilarPhotos] Finding photos similar to: ${imageKey}`);
+export async function findSimilarPhotos(photoId: string, limit: number = 24): Promise<Photo[]> {
+  console.log(`[findSimilarPhotos] Finding photos similar to: ${photoId}`);
   const start = Date.now();
 
   // 1. Try vector similarity search first.
-  // Param names MUST match the RPC signature: find_similar_photos(target_image_key, limit_count,
-  // min_similarity). They were query_image_key/match_count/match_threshold, which don't bind — the
-  // RPC errored every call and the catch fell back to generic photos (the "only a few similar" bug).
+  // Param names MUST match the RPC signature: find_similar_photos(target_photo_id, limit_count,
+  // min_similarity). Names that don't bind make the RPC error on every call, and the catch falls
+  // back to generic photos. Photos are named by photo_id throughout: image_key is a camera file
+  // name that repeats across albums.
   const { data: similarMatches, error } = await supabaseServer.rpc('find_similar_photos', {
-    target_image_key: imageKey,
+    target_photo_id: photoId,
     limit_count: limit,
     min_similarity: 0.3
   });
 
   // If vector search succeeded and has results, use them
   if (!error && similarMatches && similarMatches.length > 0) {
-    const keys = similarMatches.map((p: any) => p.image_key);
+    const ids = similarMatches.map((p: { photo_id: string }) => p.photo_id);
 
     const { data: photosData, error: photosError } = await excludeUnlisted(
       supabaseServer
         .from(PHOTOS_READ)
         .select(PHOTO_COLUMNS)
-        .in('image_key', keys)
+        .in('photo_id', ids)
         .not('sharpness', 'is', null),
       await getUnlistedAlbumKeys()
     ); // privacy: "similar photos" must not surface private albums
 
     if (!photosError && photosData && photosData.length > 0) {
-      const photoMap = new Map(photosData.map(p => [p.image_key, p]));
+      const photoMap = new Map(photosData.map(p => [p.photo_id, p]));
       const sortedPhotos = similarMatches
-        .map((match: any) => photoMap.get(match.image_key))
+        .map((match: { photo_id: string }) => photoMap.get(match.photo_id))
         .filter((p: any) => !!p)
         .map(transformPhotoRow);
 
@@ -1434,7 +1435,7 @@ export async function findSimilarPhotos(imageKey: string, limit: number = 24): P
   const { data: sourcePhoto, error: sourceError } = await supabaseServer
     .from(PHOTOS_READ)
     .select('sport_type, play_type, photo_category, album_key')
-    .eq('image_key', imageKey)
+    .eq('photo_id', photoId)
     .single();
 
   if (sourceError || !sourcePhoto) {
@@ -1444,12 +1445,17 @@ export async function findSimilarPhotos(imageKey: string, limit: number = 24): P
   }
 
   // Build fallback query - prioritize by matching attributes
-  // Try: same sport + play_type first, then same sport
-  let query = supabaseServer
-    .from(PHOTOS_READ)
-    .select(PHOTO_COLUMNS)
-    .neq('image_key', imageKey) // Exclude the source photo
-    .not('sharpness', 'is', null);
+  // Try: same sport + play_type first, then same sport. Unlisted albums are excluded on every
+  // fallback, as on the vector path.
+  const unlistedAlbumKeys = await getUnlistedAlbumKeys();
+  let query = excludeUnlisted(
+    supabaseServer
+      .from(PHOTOS_READ)
+      .select(PHOTO_COLUMNS)
+      .neq('photo_id', photoId) // Exclude the source photo
+      .not('sharpness', 'is', null),
+    unlistedAlbumKeys
+  );
 
   // Add filters based on available attributes (most specific to least)
   if (sourcePhoto.sport_type) {
@@ -1471,12 +1477,15 @@ export async function findSimilarPhotos(imageKey: string, limit: number = 24): P
   // 3. Ultimate fallback: If still no results, return high-quality photos from same sport
   console.log('[findSimilarPhotos] Attribute match failed, trying sport-only fallback');
 
-  const { data: sportFallback } = await supabaseServer
-    .from(PHOTOS_READ)
-    .select(PHOTO_COLUMNS)
-    .neq('image_key', imageKey)
-    .not('sharpness', 'is', null)
-    .eq('sport_type', sourcePhoto.sport_type || 'Volleyball')
+  const { data: sportFallback } = await excludeUnlisted(
+    supabaseServer
+      .from(PHOTOS_READ)
+      .select(PHOTO_COLUMNS)
+      .neq('photo_id', photoId)
+      .not('sharpness', 'is', null)
+      .eq('sport_type', sourcePhoto.sport_type || 'Volleyball'),
+    unlistedAlbumKeys
+  )
     .order('quality_score', { ascending: false, nullsFirst: false })
     .limit(limit);
 
@@ -1636,14 +1645,14 @@ async function tryPlannerSearch(
       });
       if (error) console.error('[tryPlannerSearch] match_photos_hybrid error:', error.message);
       if (!error && matches && matches.length > 0) {
-        const keys = matches.map((m: { image_key: string }) => m.image_key);
+        const ids = matches.map((m: { photo_id: string }) => m.photo_id);
         const { data: rows } = await excludeUnlisted(
-          supabaseServer.from(PHOTOS_READ).select(PHOTO_COLUMNS).in('image_key', keys),
+          supabaseServer.from(PHOTOS_READ).select(PHOTO_COLUMNS).in('photo_id', ids),
           await getUnlistedAlbumKeys()
         ); // privacy: semantic results must not surface private albums
-        const map = new Map((rows ?? []).map((p: any) => [p.image_key, p]));
+        const map = new Map((rows ?? []).map((p: any) => [p.photo_id, p]));
         const photos = matches
-          .map((m: { image_key: string }) => map.get(m.image_key))
+          .map((m: { photo_id: string }) => map.get(m.photo_id))
           .filter((p: unknown): p is NonNullable<typeof p> => !!p)
           .map(transformPhotoRow);
         if (photos.length > 0) {
@@ -1817,13 +1826,13 @@ export async function searchPhotos(
     };
   }
 
-  // Fetch full photo data for matched image_keys (same pattern as findSimilarPhotos)
-  const keys = matches.map((m: { image_key: string }) => m.image_key);
+  // Fetch full photo data for the matched photo_ids (same pattern as findSimilarPhotos)
+  const ids = matches.map((m: { photo_id: string }) => m.photo_id);
   const { data: photosData, error: photosError } = await excludeUnlisted(
     supabaseServer
       .from(PHOTOS_READ)
       .select(PHOTO_COLUMNS)
-      .in('image_key', keys)
+      .in('photo_id', ids)
       .not('sharpness', 'is', null),
     await getUnlistedAlbumKeys()
   ); // privacy: semantic results must not surface private albums
@@ -1838,9 +1847,9 @@ export async function searchPhotos(
   }
 
   // Preserve similarity-based ordering
-  const photoMap = new Map(photosData.map(p => [p.image_key, p]));
+  const photoMap = new Map(photosData.map(p => [p.photo_id, p]));
   const photos = matches
-    .map((m: { image_key: string }) => photoMap.get(m.image_key))
+    .map((m: { photo_id: string }) => photoMap.get(m.photo_id))
     .filter((p: unknown): p is NonNullable<typeof p> => !!p)
     .map(transformPhotoRow);
 
