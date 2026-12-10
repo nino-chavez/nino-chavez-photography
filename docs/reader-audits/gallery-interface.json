@@ -1,10 +1,10 @@
 {
   "version": 1,
   "surface": "gallery interface",
-  "reviewedAt": "2026-12-10T02:09:51.266Z",
+  "reviewedAt": "2026-12-10T02:10:50.813Z",
   "reviewedBy": "Claude (agent), for Nino Chavez",
   "method": "Server-only change in src/routes: the chat's jersey lookup now loads the RPC's hits by photo_id instead of image_key, and always applies the unlisted-album filter. No markup, copy, style or client behavior changed, so no screen was walked. Checked by svelte-check (0 errors), the production build, and read-only production queries: over every jersey number at the chat's 100-hit limit, loading by image_key added 96 photos without that jersey (41 numbers); by photo_id it adds none and returns no unlisted photo. Not covered: a live chat conversation, which runs after this deploy.",
-  "sourceDigest": "sha256:41f8bd23c40d865ae74dfca4f31dd3d31896ea686e12ed8d05b72b2a65084c1d",
+  "sourceDigest": "sha256:bd465da83cbafbecb2ca7c54c7c46465b5c8dc813955708595d74d3daf6c9172",
   "sourceFiles": 205,
   "scope": [
     "chat jersey lookup"

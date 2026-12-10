@@ -233,8 +233,8 @@ export const POST: RequestHandler = async ({ request }) => {
 							// NOT the sparse legacy photo_metadata.jersey_number column (~10x fewer hits).
 							// We take the RPC's photo_ids, then hydrate full rows below so caption + the other
 							// facets still apply. By photo_id, never image_key: a file name repeats across
-							// albums, and hydrating by it pulled in an unlisted album's photo that shared a
-							// name with a public hit (7 such photos on 2026-12-09).
+							// albums, and hydrating by it added other albums' photos without the jersey (96
+							// across 41 numbers on 2026-12-09) and could reach an unlisted album's photo.
 							let jerseyPhotoIds: string[] | null = null;
 							if (jersey_number !== undefined) {
 								const { data: jr, error: jErr } = await supabase.rpc('find_photos_by_jersey', {
