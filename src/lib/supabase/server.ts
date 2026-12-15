@@ -3,12 +3,9 @@
  *
  * ⚠️ SERVER-SIDE ONLY - Never import this in browser code!
  *
- * This client uses the service role key for privileged operations:
- * - Bypasses Row Level Security (RLS)
- * - Can perform admin operations (create, update, delete)
- * - Used ONLY in +page.server.ts, +layout.server.ts, API routes
- *
- * Uses non-VITE environment variables (not exposed to browser)
+ * `supabaseServer` uses the ANON key, so Row Level Security applies to it like to any visitor; the
+ * note above its definition says why. `matviewClient()` is the privileged one (service_role).
+ * Used in +page.server.ts, +layout.server.ts and API routes.
  */
 
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
@@ -20,7 +17,10 @@ import { monthWindow, addMonths, monthName } from '$lib/utils/month-window';
 import { embedImageQuery } from '$lib/ai/embeddings';
 import { videoOnlyRows } from '$lib/albums/listing';
 import { rankPublicAlbums, type RankedAlbum } from '$lib/albums/latest';
-import { planQuery, type QueryPlan } from '$lib/search/query-planner';
+import { searchDescribedPhotos } from '$lib/search/described-search';
+import { nameMatchBranches } from '$lib/search/name-match';
+import { describePlan, EMPTY_PLAN, planQuery, type QueryPlan } from '$lib/search/query-planner';
+import { isSport } from '$lib/ai/taxonomy';
 export { PHOTO_COLUMNS, PHOTO_DETAIL_COLUMNS, photoSelect } from '$lib/supabase/columns';
 import { PHOTO_COLUMNS, PHOTOS_READ } from '$lib/supabase/columns';
 import { createSupabaseAdminClient } from '$lib/supabase/server-ssr';
@@ -578,39 +578,11 @@ export async function fetchPhotosByAlbumName(
   const cleanTerms = terms.map((t) => t.trim()).filter((t) => t.length >= 2).slice(0, 5);
   if (cleanTerms.length === 0 && !teamAlbums) return { photos: [], totalCount: 0 };
 
-  // Each term must match at the START of a word (Postgres `\y` word boundary, case-insensitive
-  // `imatch`), not anywhere inside one. A substring ILIKE sent "block at the net" to the one album
-  // whose name contains "Be·net" (185 photos, all of "2025 BVB Benet vs DGN") and never reached the
-  // semantic path; word-start matching leaves every real name query's count unchanged (measured
-  // live: benet 185, lewis 926, aurora 705, 630 1338, msoe 59) and "net" at 0. A prefix still
-  // matches ("tiger" finds "Tigers"). Regex metacharacters are escaped, and PostgREST syntax chars
-  // (, ( )) are stripped because these terms are embedded in a .or() expression.
-  const wordStart = (t: string) =>
-    `\\y${t.replace(/[(),]/g, '').replace(/[.*+?^${}|[\]\\]/g, '\\$&')}`;
-
+  const branches = nameMatchBranches(cleanTerms, teamAlbums);
   const unlisted = await getUnlistedAlbumKeys(); // privacy: name search must not surface private albums
   const applyFilters = (q: any) => {
     q = q.not('sharpness', 'is', null);
     q = excludeUnlisted(q, unlisted);
-    // UNION of the three ways a name query can hit — each branch only ever widens results:
-    //   1. album_name carries every term ("msoe aurora" → "MSOE vs Aurora - Mar 21")
-    //   2. visible_text carries every term ("sikora" → frames where the jersey-back surname is
-    //      legible; flattened lowercase projection backfilled for ALL rows by
-    //      scripts/backfill-visible-text.ts, trigram-indexed)
-    //   3. team-entity resolution ("lewis university" → the Lewis album set), leftover terms
-    //      matching album_name OR in-frame text within that set ("lewis sikora")
-    const branches: string[] = [];
-    if (cleanTerms.length > 0) {
-      branches.push(`and(${cleanTerms.map((t) => `album_name.imatch.${wordStart(t)}`).join(',')})`);
-      branches.push(`and(${cleanTerms.map((t) => `visible_text_flat.imatch.${wordStart(t)}`).join(',')})`);
-    }
-    if (teamAlbums && teamAlbums.albumKeys.length > 0) {
-      const teamParts = [`album_key.in.(${teamAlbums.albumKeys.join(',')})`]
-        .concat(teamAlbums.leftoverTerms.map(
-          (t) => `or(album_name.imatch.${wordStart(t)},visible_text_flat.imatch.${wordStart(t)})`
-        ));
-      branches.push(teamParts.length > 1 ? `and(${teamParts.join(',')})` : teamParts[0]);
-    }
     if (branches.length > 0) q = q.or(branches.join(','));
     // Division/level facet chips resolve to an album_key set (getAlbumKeysByFacet) — AND it in
     // so it INTERSECTS every union branch. It was silently dropped on the search path (facets
@@ -1571,16 +1543,21 @@ async function embedSearchQuery(query: string): Promise<number[] | null> {
   return embedImageQuery(query, apiKey);
 }
 
-/** Human-readable summary of how the planner interpreted the query (for the results header). */
-function describePlan(plan: QueryPlan): string {
-  const bits: string[] = [];
-  if (plan.sport) bits.push(plan.sport);
-  if (plan.play_type) bits.push(plan.play_type);
-  if (plan.photo_category) bits.push(plan.photo_category);
-  if (plan.date_from || plan.date_to) bits.push(`${plan.date_from ?? '…'} → ${plan.date_to ?? '…'}`);
-  if (plan.semantic_text) bits.push(`“${plan.semantic_text}”`);
-  if (plan.place) bits.push(`place “${plan.place}” (not yet filterable)`);
-  return bits.length ? `Interpreted as ${bits.join(' · ')}` : '';
+/** One page of the photos matching a plan's description, or null when the filters alone must answer. */
+async function describedSearch(
+  plan: QueryPlan,
+  existingFilters: Partial<PhotoFilterState>,
+  page: { limit: number; offset: number; dateFrom?: string; dateTo?: string }
+): Promise<SearchResult | null> {
+  const found = await searchDescribedPhotos(plan, existingFilters, page, {
+    db: supabaseServer,
+    embed: embedSearchQuery,
+    getUnlistedAlbumKeys,
+    excludeUnlisted,
+  });
+  if (!found) return null;
+  const { rows, totalCount, parsedDescription } = found;
+  return { photos: rows.map(transformPhotoRow), totalCount, searchMode: 'semantic', parsedDescription };
 }
 
 /**
@@ -1618,50 +1595,20 @@ async function tryPlannerSearch(
     const sportBit = f.sportType ? ` · ${f.sportType}` : '';
     if (plan.team_color) {
       const colored = await searchByJersey(plan.jersey_number, { ...base, teamColor: plan.team_color });
-      if (colored.photos.length > 0 || offset > 0) {
+      if (colored.totalCount > 0) {
         return { ...colored, searchMode: 'structured', parsedDescription: `Jersey #${plan.jersey_number} in ${plan.team_color}${sportBit}` };
       }
     }
     const any = await searchByJersey(plan.jersey_number, base);
-    if (any.photos.length > 0 || offset > 0) {
+    if (any.totalCount > 0) {
       const note = plan.team_color ? ` (no #${plan.jersey_number} in ${plan.team_color} found; showing every color)` : '';
       return { ...any, searchMode: 'structured', parsedDescription: `Jersey #${plan.jersey_number}${sportBit}${note}` };
     }
   }
 
-  // Hybrid: there's something visual to rank by → filter AND rank by caption similarity.
-  if (plan.semantic_text.trim().length >= 3) {
-    const embedding = await embedSearchQuery(plan.semantic_text);
-    if (embedding) {
-      const { data: matches, error } = await supabaseServer.rpc('match_photos_hybrid', {
-        query_embedding: embedding,
-        match_count: limit,
-        p_sport: f.sportType ?? null,
-        p_category: f.photoCategory ?? null,
-        p_play_type: plan.play_type ?? null,
-        p_album_key: f.albumKey ?? null,
-        p_date_from: dateFrom ?? null,
-        p_date_to: dateTo ?? null,
-      });
-      if (error) console.error('[tryPlannerSearch] match_photos_hybrid error:', error.message);
-      if (!error && matches && matches.length > 0) {
-        const ids = matches.map((m: { photo_id: string }) => m.photo_id);
-        const { data: rows } = await excludeUnlisted(
-          supabaseServer.from(PHOTOS_READ).select(PHOTO_COLUMNS).in('photo_id', ids),
-          await getUnlistedAlbumKeys()
-        ); // privacy: semantic results must not surface private albums
-        const map = new Map((rows ?? []).map((p: any) => [p.photo_id, p]));
-        const photos = matches
-          .map((m: { photo_id: string }) => map.get(m.photo_id))
-          .filter((p: unknown): p is NonNullable<typeof p> => !!p)
-          .map(transformPhotoRow);
-        if (photos.length > 0) {
-          return { photos, totalCount: photos.length, searchMode: 'semantic', parsedDescription: describePlan(plan) };
-        }
-      }
-    }
-    // embedding/hybrid empty → fall through to structured-only if we have facets
-  }
+  // Something visual to rank by: facts filter, the planner's play and category guesses rank.
+  const described = await describedSearch(plan, existingFilters, { limit, offset, dateFrom, dateTo });
+  if (described) return described;
 
   // Structured-only: facets + date, ranked by the requested sort (no semantic component).
   if (plan.hasStructure) {
@@ -1669,7 +1616,7 @@ async function tryPlannerSearch(
       fetchPhotos({ ...f, dateFrom, dateTo, limit, offset, sortBy }),
       getPhotoCount({ ...f, dateFrom, dateTo }),
     ]);
-    if (photos.length > 0 || offset > 0) {
+    if (photos.length > 0 || totalCount > 0) {
       return { photos, totalCount, searchMode: 'structured', parsedDescription: describePlan(plan) };
     }
   }
@@ -1720,7 +1667,7 @@ export async function searchPhotos(
     const { photos, totalCount } = await searchByJersey(jersey, {
       sport: mergedFilters.sportType, albumKey: mergedFilters.albumKey, limit, offset,
     });
-    if (photos.length > 0 || offset > 0) {
+    if (photos.length > 0 || totalCount > 0) {
       const sportBit = mergedFilters.sportType ? ` · ${mergedFilters.sportType}` : '';
       return { photos, totalCount, searchMode: 'structured', parsedDescription: `Jersey #${jersey}${sportBit}` };
     }
@@ -1737,7 +1684,7 @@ export async function searchPhotos(
       limit, offset, sortBy,
       teamAlbums: teamHit ? { albumKeys: teamHit.albumKeys, leftoverTerms: teamHit.leftoverTerms } : undefined,
     });
-    if (byAlbum.totalCount > 0 || offset > 0) {
+    if (byAlbum.totalCount > 0) {
       const terms = parsed.unmatchedTerms.join(' ');
       const facets = parsed.description ? ` · ${parsed.description}` : '';
       const featuring = teamHit ? ` · featuring ${teamHit.teamNames.join(' & ')}` : '';
@@ -1758,7 +1705,7 @@ export async function searchPhotos(
     ]);
 
     // If structured search returned results, use them
-    if (photos.length > 0 || offset > 0) {
+    if (photos.length > 0 || totalCount > 0) {
       return {
         photos,
         totalCount,
@@ -1779,85 +1726,31 @@ export async function searchPhotos(
   const planned = await tryPlannerSearch(query, existingFilters, { limit, offset, sortBy });
   if (planned) return planned;
 
-  // Vector search fallback
-  const embedding = await embedSearchQuery(query);
-  if (!embedding) {
-    // No planner and no query embedding (missing key or transport failure): the recognized facets
-    // are the best answer left, even though the descriptive words cannot be honored.
-    if (hasMatchedFilters) {
-      const [photos, totalCount] = await Promise.all([
-        fetchPhotos({ ...mergedFilters, limit, offset, sortBy }),
-        getPhotoCount(mergedFilters),
-      ]);
-      if (photos.length > 0 || offset > 0) {
-        return { photos, totalCount, searchMode: 'structured', parsedDescription: parsed.description };
-      }
+  // The planner is unavailable, or nothing fits the way it read the search: match the words as they
+  // were typed, inside the sport the rule parser recognized.
+  const asTyped = await describedSearch(
+    { ...EMPTY_PLAN, semantic_text: query, sport: pf.sportType && isSport(pf.sportType) ? pf.sportType : null },
+    existingFilters,
+    { limit, offset }
+  );
+  if (asTyped) return { ...asTyped, parsedDescription: `Results similar to “${query}”` };
+
+  // No embedding either (missing key or transport failure): the recognized facets are the best
+  // answer left, even though the descriptive words cannot be honored.
+  if (hasMatchedFilters) {
+    const [photos, totalCount] = await Promise.all([
+      fetchPhotos({ ...mergedFilters, limit, offset, sortBy }),
+      getPhotoCount(mergedFilters),
+    ]);
+    if (photos.length > 0 || totalCount > 0) {
+      return { photos, totalCount, searchMode: 'structured', parsedDescription: parsed.description };
     }
-    return {
-      photos: [],
-      totalCount: 0,
-      searchMode: 'semantic',
-      parsedDescription: `No events match “${query}”. Try a team or event name, or browse all albums.`,
-    };
   }
-
-  // match_threshold LOWERED from 0.5 (the caption-space value) to 0.25 for the image-space cutover
-  // (blueprint/decisions/0006). Measured against the eval's cached vectors (40 queries x 65
-  // photos): text-query-to-image-vector cosine similarity for a TRUE match runs ~0.30-0.48 (mean
-  // ~0.40), far below the 0.5+ range caption-text-to-caption-text similarity reaches. 0.5 would
-  // reject every real match in image space, not just weak ones — this is not a tightened filter,
-  // it is the threshold that makes this RPC return any results at all post-cutover. 0.25 sits
-  // below every measured true-match score with margin; it is a measured-floor choice, not a
-  // separating threshold (relevant and irrelevant scores overlap in this space — see the ADR) —
-  // ranking + match_count does the real work of surfacing the best matches.
-  const { data: matches, error } = await supabaseServer.rpc('match_photos', {
-    query_embedding: embedding,
-    match_threshold: 0.25,
-    match_count: limit,
-  });
-
-  if (error || !matches || matches.length === 0) {
-    if (error) console.error('[searchPhotos] match_photos RPC error:', error);
-    return {
-      photos: [],
-      totalCount: 0,
-      searchMode: 'semantic',
-      parsedDescription: `No results found for "${query}"`,
-    };
-  }
-
-  // Fetch full photo data for the matched photo_ids (same pattern as findSimilarPhotos)
-  const ids = matches.map((m: { photo_id: string }) => m.photo_id);
-  const { data: photosData, error: photosError } = await excludeUnlisted(
-    supabaseServer
-      .from(PHOTOS_READ)
-      .select(PHOTO_COLUMNS)
-      .in('photo_id', ids)
-      .not('sharpness', 'is', null),
-    await getUnlistedAlbumKeys()
-  ); // privacy: semantic results must not surface private albums
-
-  if (photosError || !photosData) {
-    return {
-      photos: [],
-      totalCount: 0,
-      searchMode: 'semantic',
-      parsedDescription: `No results found for "${query}"`,
-    };
-  }
-
-  // Preserve similarity-based ordering
-  const photoMap = new Map(photosData.map(p => [p.photo_id, p]));
-  const photos = matches
-    .map((m: { photo_id: string }) => photoMap.get(m.photo_id))
-    .filter((p: unknown): p is NonNullable<typeof p> => !!p)
-    .map(transformPhotoRow);
-
   return {
-    photos,
-    totalCount: photos.length,
+    photos: [],
+    totalCount: 0,
     searchMode: 'semantic',
-    parsedDescription: `Results similar to "${query}"`,
+    parsedDescription: `No photos match “${query}”. Try a team or event name, or browse all albums.`,
   };
 }
 
