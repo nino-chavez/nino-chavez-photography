@@ -17,8 +17,9 @@ import { PHOTOS_READ } from '$lib/supabase/columns';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 /**
- * Matches asked for per search. The vector index stops at 40 however many are asked for, so a
- * larger number buys nothing; the filters have to run inside the search, not on its output.
+ * Matches asked for per search. The search applies every fact before it counts, so each one fills up
+ * to this many. Two searches run when a guess adds a label: 80 ids at most, under the 100 that
+ * readPhotosInOrder can send.
  */
 const MATCH_COUNT = 40;
 
@@ -47,6 +48,8 @@ export interface PhotoDescription {
 	facts: Labels & {
 		sport?: string | null;
 		albumKey?: string | null;
+		/** Albums the division and level filters resolve to. An empty list matches no photo. */
+		albumKeys?: string[] | null;
 		dateFrom?: string | null;
 		dateTo?: string | null;
 	};
@@ -64,9 +67,11 @@ export async function matchDescription(
 	{ text, facts, guesses, alsoName }: PhotoDescription,
 	{ db, embed }: Pick<PhotoMatchDeps, 'db' | 'embed'>
 ): Promise<string[] | null> {
-	// Naming the facts keeps the index's 40 candidates inside them. Measured 2026-12-15: volleyball
-	// photos matching "dramatic lighting" went from 8 to 40, and photos of #7 matching "player
-	// diving for the ball" from 2 to 60 across the two searches below.
+	// The facts are named in the matched text as well as filtered on, so the order follows the whole
+	// search ("volleyball, dramatic lighting"), not the description alone: without the sport's name,
+	// 17 of the first 24 volleyball photos for "dramatic lighting" differ (measured 2026-12-15). A
+	// jersey number is filtered after the search, so naming it is what keeps that player's photos
+	// among the matches: photos of #7 matching "player diving for the ball" went from 2 to 60.
 	const named = [facts.sport, facts.playType, facts.category, alsoName]
 		.map((fact) => fact?.replace(/_/g, ' '))
 		.concat(text)
@@ -87,6 +92,7 @@ export async function matchDescription(
 			p_play_type: labels.playType || null,
 			p_category: labels.category || null,
 			p_album_key: facts.albumKey || null,
+			p_album_keys: facts.albumKeys ?? null,
 			p_date_from: facts.dateFrom || null,
 			p_date_to: facts.dateTo || null
 		});

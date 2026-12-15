@@ -14,7 +14,7 @@
  *      model+dims so the query vector lands in the same space as the stored image vectors. This
  *      is the primary semantic-search signal as of blueprint/decisions/0006 (recall@10 0.82 vs
  *      0.64 for caption-vector search on a 40-query eval; see that ADR for the full evidence and
- *      caveats). match_photos / match_photos_hybrid rank on `image_embedding`, not `embedding`.
+ *      caveats). match_photos_hybrid ranks on `image_embedding`, not `embedding`.
  *
  * Provider: OpenRouter — the photography project's only live gateway. All direct
  * Google embedding API keys are revoked (verified 2026-06-08), so a direct Google SDK path is
@@ -174,7 +174,7 @@ export async function embedImage(
 /**
  * Embed a search-box TEXT query into the IMAGE space, using the SAME model + dims as `embedImage`
  * so the query vector lands in the same space as the stored `image_embedding` vectors. This is
- * the query-side counterpart the search RPCs (match_photos / match_photos_hybrid) call — see
+ * the query-side counterpart the search RPC (match_photos_hybrid) calls — see
  * blueprint/decisions/0006. Returns null on missing key, empty input, transport error, or a
  * dimension mismatch (graceful degradation — callers fall back to structured search).
  */
