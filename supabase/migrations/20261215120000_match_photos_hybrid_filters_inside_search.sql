@@ -9,12 +9,18 @@
 -- photo_metadata hides them from anon, and it is a filter on the same 40.
 --
 -- match_photos_hybrid:
---   - Scans with hnsw.iterative_scan = relaxed_order (pgvector 0.8.0), set for the call only. The
---     index scan goes on until match_count rows meet the filters and the row policy, or until it
---     has visited hnsw.max_scan_tuples (20,000) rows. Relaxed order can return rows slightly out of
---     order, so the scan sits in a MATERIALIZED CTE and the outer query sorts again. The similarity
---     threshold is outside the CTE: inside it, every row below the threshold would keep the scan
---     going (pgvector README, "Iterative Index Scans").
+--   - Scans with hnsw.iterative_scan = relaxed_order (pgvector 0.8.0). The index scan goes on until
+--     match_count rows meet the filters and the row policy, or until it has visited
+--     hnsw.max_scan_tuples (20,000) rows. Relaxed order can return rows slightly out of order, so
+--     the scan sits in a MATERIALIZED CTE and the outer query sorts again. The similarity threshold
+--     is outside the CTE: inside it, every row below the threshold would keep the scan going
+--     (pgvector README, "Iterative Index Scans").
+--     The body sets hnsw.iterative_scan and puts the previous value back after the search; a SET
+--     clause on the function cannot hold it. Until pgvector's library is loaded in a session,
+--     Postgres treats hnsw.iterative_scan as an unknown setting, and only a superuser may name an
+--     unknown setting in a SET clause. The role that applies migrations, and the one that builds a
+--     project from supabase/schema.sql, is not one: the first attempt to apply this migration
+--     failed on 2026-12-15 with "permission denied to set parameter", and rolled back.
 --   - Plans every call with its own arguments (plan_cache_mode = force_custom_plan). PL/pgSQL
 --     otherwise moves to one generic plan after five calls, and a generic plan cannot see that an
 --     album set is small: it scans the vector index for it. Measured 2026-12-15 on live data, read
@@ -54,10 +60,12 @@ CREATE FUNCTION public.match_photos_hybrid(
 ) RETURNS TABLE(photo_id text, image_key text, similarity double precision)
   LANGUAGE plpgsql
   SET search_path TO 'public'
-  SET hnsw.iterative_scan TO 'relaxed_order'
   SET plan_cache_mode TO 'force_custom_plan'
 AS $$
+DECLARE
+  previous_scan text := current_setting('hnsw.iterative_scan', true);
 BEGIN
+  PERFORM set_config('hnsw.iterative_scan', 'relaxed_order', true);
   RETURN QUERY
   WITH nearest AS MATERIALIZED (
     SELECT pm.photo_id, pm.image_key, pm.image_embedding <=> query_embedding AS distance
@@ -78,6 +86,7 @@ BEGIN
   FROM nearest n
   WHERE 1 - n.distance >= match_threshold
   ORDER BY n.distance;
+  PERFORM set_config('hnsw.iterative_scan', coalesce(previous_scan, 'off'), true);
 END;
 $$;
 
