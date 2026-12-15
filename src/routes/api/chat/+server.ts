@@ -1,5 +1,4 @@
 import { createOpenRouter } from '@openrouter/ai-sdk-provider';
-import { PHOTOS_READ } from '$lib/supabase/columns';
 import { convertToModelMessages, streamText } from 'ai';
 import { supabaseServer as supabase, excludeUnlisted, getUnlistedAlbumKeys } from '$lib/supabase/server';
 import { env } from '$env/dynamic/private';
@@ -11,6 +10,7 @@ import {
 	type ChatPhotoRow,
 	type ChatPhotoResult
 } from '$lib/ai/chat-photo-result';
+import { searchChatPhotos } from '$lib/ai/chat-photo-search';
 import { chatStopWhen, searchPhotosTool } from '$lib/ai/chat-search-tool';
 import { chatOutputGuardrail } from '$lib/ai/chat-guardrail';
 import { sanitizeChatMessages } from '$lib/ai/chat-messages';
@@ -24,14 +24,6 @@ import { checkRateLimit, getClientIdentifier } from './rate-limit';
 // the underlying photo_jersey_sightings stays RLS-blocked for anon. Even if the tool code regressed
 // or an injection found a new path, RLS, not just careful code, prevents data exposure. Unlisted
 // (private client) albums are excluded on every path with the gallery's own privacy gate.
-
-/**
- * The columns every search branch reads. One constant because all three branches must return
- * the SAME shape — `shapeChatPhotos` depends on every one of these being present, and this is
- * a superset of what `photoIdentityPeers` takes so rows pass straight through.
- */
-const CHAT_PHOTO_COLUMNS =
-	'photo_id, image_key, cf_image_id, album_key, album_name, sport_type, play_type, photo_category, caption, alt_text';
 
 /**
  * Resolve the addresses these rows should be linked by, then shape them for the grid.
@@ -61,8 +53,8 @@ const SYSTEM_PROMPT = `You are Shot Bot, the AI assistant for Nino Chavez's phot
 
 **Photo Search Capabilities:**
 You can filter photos by:
-- **Sport**: volleyball, basketball
-- **Action**: spike, block, serve, dig, set, celebration, huddle
+- **Sport**: volleyball (most of the gallery), basketball, soccer, tennis and others
+- **Action**: a play, such as spike, block, serve, dig or set
 - **Category**: action, portrait, celebration, warmup, candid
 - **Jersey Number**: Search for specific players by their number
 Anything else — a mood, the lighting, a jersey color, a described moment — goes in the search
@@ -187,104 +179,23 @@ export const POST: RequestHandler = async ({ request }) => {
 			temperature: 0.7, // Balanced creativity vs consistency
 			stopWhen: chatStopWhen,
 			tools: {
-				searchPhotos: searchPhotosTool(
-					async ({ query, sport_type, play_type, photo_category, jersey_number }) => {
-						try {
-							// Semantic path: embed the natural-language query into the IMAGE space and match
-							// against photo_metadata.image_embedding via match_photos. Must use the SAME
-							// embedder as the write path (embedImageQuery → OpenRouter google/gemini-embedding-2
-							// @768 — same model+dims as embedImage). See blueprint/decisions/0006 and
-							// supabase/migrations/20260925240000_match_photos_image_embedding.sql, which this
-							// call ships atomically with.
-							if (query && query.trim()) {
-								const embedding = await embedImageQuery(query, env.OPENROUTER_API_KEY);
-								if (embedding) {
-									// match_threshold 0.2 was ALREADY below the measured image-space true-match floor
-									// (~0.30 — see the comment on the equivalent call in $lib/supabase/server.ts and
-									// blueprint/decisions/0006), so this value needs no change for the cutover.
-									const { data, error } = await supabase.rpc('match_photos', {
-										query_embedding: embedding,
-										match_threshold: 0.2,
-										match_count: 24
-									});
-									if (!error && Array.isArray(data)) {
-										// match_photos returns no album_key → hydrate to exclude unlisted (privacy) and
-										// add cf_image_id/caption, by photo_id (image_key repeats across albums).
-										// Preserve similarity order; trim to 12.
-										const orderedIds: string[] = data.map((d: { photo_id: string }) => d.photo_id);
-										const hq = supabase
-											.from(PHOTOS_READ)
-											.select(CHAT_PHOTO_COLUMNS)
-											.in('photo_id', orderedIds)
-											.not('sharpness', 'is', null);
-										const { data: rows } = await excludeUnlisted(hq, await getUnlistedAlbumKeys());
-										const rank = new Map(orderedIds.map((id, i) => [id, i]));
-										const ranked = ((rows ?? []) as ChatPhotoRow[])
-											.sort((a, b) => (rank.get(a.photo_id) ?? 0) - (rank.get(b.photo_id) ?? 0))
-											.slice(0, 12);
-										const photos = await shapePhotos(ranked);
-										console.log(`Semantic caption search "${query}" → ${photos.length} photos (unlisted excluded).`);
-										return { photos };
-									}
-									console.error('match_photos RPC error (falling back to structured filters):', error);
-								} else {
-									console.warn('Caption embedding unavailable (no OPENROUTER_API_KEY?) — falling back to structured filters.');
-								}
-							}
-
-							// Jersey lookups resolve via photo_jersey_sightings (comprehensive, multi-player,
-							// privacy-safe — excludes unlisted albums) through the find_photos_by_jersey RPC,
-							// NOT the sparse legacy photo_metadata.jersey_number column (~10x fewer hits).
-							// We take the RPC's photo_ids, then hydrate full rows below so caption + the other
-							// facets still apply. By photo_id, never image_key: a file name repeats across
-							// albums, and hydrating by it added other albums' photos without the jersey (96
-							// across 41 numbers on 2026-12-09) and could reach an unlisted album's photo.
-							let jerseyPhotoIds: string[] | null = null;
-							if (jersey_number !== undefined) {
-								const { data: jr, error: jErr } = await supabase.rpc('find_photos_by_jersey', {
-									p_jersey: String(jersey_number), p_album_key: null, p_team_color: null,
-									p_sport: null, p_limit: 100, p_offset: 0
-								});
-								if (jErr) console.error('find_photos_by_jersey RPC error:', jErr.message);
-								const ids = (jr ?? []).map((r: { photo_id: string }) => r.photo_id);
-								if (ids.length === 0) return { photos: [] };
-								jerseyPhotoIds = ids;
-							}
-
-							// Structured path: filterable enum fields, ranked by the weighted quality blend.
-							let dbQuery = supabase
-								.from(PHOTOS_READ)
-								.select(CHAT_PHOTO_COLUMNS)
-								.not('sharpness', 'is', null)
-								.order('quality_score', { ascending: false, nullsFirst: false })
-								.limit(12);
-
-							// Only live facets remain; the vanity columns (action_intensity/emotion/lighting/
-							// color_temperature/time_of_day/composition) were dropped in the cleanup.
-							if (jerseyPhotoIds) dbQuery = dbQuery.in('photo_id', jerseyPhotoIds);
-							if (sport_type) dbQuery = dbQuery.eq('sport_type', sport_type);
-							if (play_type) dbQuery = dbQuery.eq('play_type', play_type);
-							if (photo_category) dbQuery = dbQuery.eq('photo_category', photo_category);
-							// Privacy: exclude unlisted albums on every path, the jersey one included. Its ids
-							// came from a privacy-filtered RPC; this keeps the guarantee at the read itself.
-							dbQuery = excludeUnlisted(dbQuery, await getUnlistedAlbumKeys());
-
-							const { data, error } = await dbQuery;
-
-							if (error) {
-								console.error('Supabase query error:', error);
-								return { photos: [], error: 'Failed to fetch photos.' };
-							}
-
-							const photos = await shapePhotos((data ?? []) as ChatPhotoRow[]);
-							console.log(`Found ${photos.length} photos.`);
-							return { photos };
-						} catch (err) {
-							console.error('Error executing searchPhotos tool:', err);
-							return { photos: [], error: 'Internal error in search tool' };
-						}
+				searchPhotos: searchPhotosTool(async (input) => {
+					try {
+						const rows = await searchChatPhotos(input, {
+							db: supabase,
+							// Must be the embedder that wrote photo_metadata.image_embedding: a vector from
+							// another model ranks noise instead of failing. See blueprint/decisions/0006.
+							embed: (text) => embedImageQuery(text, apiKey),
+							getUnlistedAlbumKeys,
+							excludeUnlisted
+						});
+						console.log(`[chat] search ${JSON.stringify(input)} -> ${rows.length} photos`);
+						return { photos: await shapePhotos(rows) };
+					} catch (err) {
+						console.error('[chat] photo search failed:', err);
+						return { photos: [], error: 'Failed to fetch photos.' };
 					}
-				)
+				})
 			}
 		});
 
