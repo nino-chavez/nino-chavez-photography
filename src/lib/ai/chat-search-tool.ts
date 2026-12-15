@@ -58,6 +58,12 @@ export function searchPhotosTool(
 	return tool<SearchPhotosInput, SearchPhotosResult>({
 		description: SEARCH_PHOTOS_DESCRIPTION,
 		inputSchema: searchPhotosInput,
-		execute
+		execute,
+		// The reply says how many photos it found. Left to count the array itself the model gets it
+		// wrong (13 and 15 for 12 shown, 2026-12-15), so it is told. The visitor's copy is unchanged.
+		toModelOutput: (output) => ({
+			type: 'json',
+			value: JSON.parse(JSON.stringify({ count: output.photos.length, ...output }))
+		})
 	});
 }

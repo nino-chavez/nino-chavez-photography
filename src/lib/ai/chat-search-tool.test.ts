@@ -27,6 +27,22 @@ test('the tool hands the model input to the execute it was built with', async ()
 	assert.deepEqual(out, { photos: [] });
 });
 
+test('the model is told how many photos the search returned', () => {
+	const t = searchPhotosTool(async () => ({ photos: [] }));
+	const photo = { image_key: 'DSC1', thumbnail_url: null, url: '/photo/DSC1', caption: undefined };
+	assert.deepEqual(t.toModelOutput!({ photos: [photo, photo] }), {
+		type: 'json',
+		value: {
+			count: 2,
+			photos: Array(2).fill({ image_key: 'DSC1', thumbnail_url: null, url: '/photo/DSC1' })
+		}
+	});
+	assert.deepEqual(t.toModelOutput!({ photos: [], error: 'down' }), {
+		type: 'json',
+		value: { count: 0, photos: [], error: 'down' }
+	});
+});
+
 test('a reply has room for a search, one retry and the answer', () => {
 	assert.equal(CHAT_MAX_STEPS, 3);
 });
