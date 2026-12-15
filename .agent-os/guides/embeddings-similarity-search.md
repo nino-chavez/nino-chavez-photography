@@ -17,7 +17,8 @@ The authoritative definitions are in `supabase/schema.sql`.
 
 `match_photos_hybrid(query_embedding, match_count = 24, match_threshold = 0.15, p_sport, p_category, p_play_type, p_album_key, p_date_from, p_date_to, p_album_keys)` ranks `image_embedding` by cosine similarity and returns `photo_id`, `image_key` and `similarity`, nearest first.
 
-- Every filter applies while the index is scanned, so a narrow filter still returns up to `match_count` photos. The function sets `hnsw.iterative_scan = relaxed_order`, which keeps the HNSW scan going until enough rows meet the filters (or `hnsw.max_scan_tuples`, 20,000, is reached), and sorts the result again.
+- Every filter applies while the index is scanned, so a narrow filter still returns up to `match_count` photos. The function body sets `hnsw.iterative_scan = relaxed_order` for the search and puts the caller's value back after it. That setting keeps the HNSW scan going until enough rows meet the filters (or `hnsw.max_scan_tuples`, 20,000, is reached). It cannot sit in a `SET` clause on the function: a role that is not a superuser may not name it there before pgvector's library is loaded, and the migration role is not one.
+- Relaxed order can return rows slightly out of order, so the final query sorts on `distance + 0`. A plain `ORDER BY distance` does not sort on Postgres 17, which takes the inner query's order as already given ([pgvector#862](https://github.com/pgvector/pgvector/issues/862)).
 - `p_album_keys` is a set of albums, which is how the division and level filters arrive. `NULL` means any album; an empty array means none.
 - Rows with null `sharpness` never match. Rows in unlisted albums are hidden from anon and authenticated callers by the `photo_metadata` row policy; a `service_role` caller sees them.
 - Each call is planned with its own arguments (`plan_cache_mode = force_custom_plan`), so a small album set is answered from the album index instead of a long vector scan.
