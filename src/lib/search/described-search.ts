@@ -25,7 +25,7 @@ export interface DescribedPage<Row> {
  * One page of the photos matching the plan's description. Null when there is no description, it
  * could not be searched, or nothing matches it: the caller then uses the plan's filters alone.
  */
-export async function searchDescribedPhotos<Row extends { photo_id: string; album_key: string }>(
+export async function searchDescribedPhotos<Row extends { photo_id: string }>(
 	plan: QueryPlan,
 	/** Filters the visitor set on the page. Their labels filter; the planner's only rank. */
 	chosen: Partial<PhotoFilterState>,
@@ -43,6 +43,7 @@ export async function searchDescribedPhotos<Row extends { photo_id: string; albu
 				playType: chosen.playTypes?.[0],
 				category: chosen.photoCategory,
 				albumKey: chosen.albumKey,
+				albumKeys: chosen.albumKeys,
 				dateFrom: page.dateFrom,
 				dateTo: page.dateTo
 			},
@@ -52,11 +53,7 @@ export async function searchDescribedPhotos<Row extends { photo_id: string; albu
 	);
 	// Every match is read, not just this page's: the count and the page boundaries have to come
 	// after unlisted albums are taken out.
-	const found = ids ? await readPhotosInOrder<Row>(ids, PHOTO_COLUMNS, deps) : [];
-	// Division and level are facts about the album, resolved to a set of albums. The search function
-	// takes one album, not a set, so this filter runs on its matches and can leave only a few.
-	const { albumKeys } = chosen;
-	const rows = albumKeys ? found.filter((row) => albumKeys.includes(row.album_key)) : found;
+	const rows = ids ? await readPhotosInOrder<Row>(ids, PHOTO_COLUMNS, deps) : [];
 	if (rows.length === 0) return null;
 
 	return {

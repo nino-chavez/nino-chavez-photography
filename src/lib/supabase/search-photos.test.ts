@@ -43,20 +43,22 @@ let plan: Partial<QueryPlan> | null;
 let embedded: string[];
 
 /**
- * The vector index: the 40 closest photos, a named sport's photos being closer. Filters run after.
- * The real one also hides unlisted albums from this key. This one does not, so that the app's own
- * gate is what the tests check.
+ * The search function: the photos the description matches, in gallery order with a named sport's
+ * photos closer. Every filter applies before the count, as its iterative index scan does. The real
+ * one also hides unlisted albums from this key. This one does not, so that the app's own gate is
+ * what the tests check.
  */
 function matchPhotos(args: Record<string, unknown>) {
 	const text = embedded[(args.query_embedding as number[])[0]];
-	const candidates = gallery
+	const albums = args.p_album_keys as string[] | null;
+	return gallery
 		.filter((p) => text.includes(p.looks))
-		.sort((a, b) => Number(text.includes(b.sport_type)) - Number(text.includes(a.sport_type)))
-		.slice(0, 40);
-	return candidates
 		.filter((p) => !args.p_sport || p.sport_type === args.p_sport)
 		.filter((p) => !args.p_play_type || p.play_type === args.p_play_type)
 		.filter((p) => !args.p_category || p.photo_category === args.p_category)
+		.filter((p) => !args.p_album_key || p.album_key === args.p_album_key)
+		.filter((p) => !albums || albums.includes(p.album_key))
+		.sort((a, b) => Number(text.includes(b.sport_type)) - Number(text.includes(a.sport_type)))
 		.slice(0, args.match_count as number)
 		.map((p) => ({ photo_id: p.photo_id, similarity: 0.4 }));
 }
@@ -194,6 +196,23 @@ test('filters set on the page still filter', async () => {
 	assert.deepEqual(embedded, ['volleyball, spike, dramatic lighting']);
 	assert.deepEqual(await ids({ photoCategory: 'candid' as never }), ['candid']);
 	assert.deepEqual(await ids({ albumKeys: ['college'] }), ['college']);
+});
+
+// "dramatic lighting" with the College level filter showed 1 photo on 2026-12-15: the level's albums
+// filtered the search's 40 closest photos, which came from every level.
+test('a level or division filter fills the page from its albums', async () => {
+	gallery = [...many(60, 'open'), ...many(30, 'college', { album_key: 'college' })];
+	plan = { semantic_text: 'dramatic lighting' };
+	const found = await search('dramatic lighting', { albumKeys: ['college'] });
+	assert.equal(found.ids.length, 24);
+	assert.ok(found.ids.every((id) => id.startsWith('college')), found.ids.join());
+	assert.equal(found.totalCount, 30);
+});
+
+test('a level or division that no album has matches no photo', async () => {
+	gallery = many(5, 'open');
+	plan = { semantic_text: 'dramatic lighting' };
+	assert.deepEqual((await search('dramatic lighting', { albumKeys: [] })).ids, []);
 });
 
 // 14 photos of teams in color answered this on 2026-12-15, before the planner was ever asked.

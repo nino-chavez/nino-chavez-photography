@@ -49,15 +49,16 @@ function gallery(photos: FakePhoto[], opts: { embeds?: boolean; matchFails?: boo
 					.slice(0, args.p_limit as number)
 			);
 		}
+		assert.equal(name, 'match_photos_hybrid');
 		if (opts.matchFails) return Promise.resolve({ data: null, error: { message: 'down' } });
-		const filtered = name === 'match_photos_hybrid';
+		// Every filter applies before the count, as the function's iterative index scan does.
 		return result(
 			photos
 				.filter((p) => p.matches)
-				.filter((p) => !filtered || !args.p_sport || p.sport_type === args.p_sport)
-				.filter((p) => !filtered || !args.p_play_type || p.play_type === args.p_play_type)
-				.filter((p) => !filtered || !args.p_category || p.photo_category === args.p_category)
-				.slice(0, Math.min(args.match_count as number, 40))
+				.filter((p) => !args.p_sport || p.sport_type === args.p_sport)
+				.filter((p) => !args.p_play_type || p.play_type === args.p_play_type)
+				.filter((p) => !args.p_category || p.photo_category === args.p_category)
+				.slice(0, args.match_count as number)
 		);
 	}
 

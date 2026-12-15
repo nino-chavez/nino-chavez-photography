@@ -1522,7 +1522,7 @@ export interface SearchResult {
  * searchByJersey); the production-relevant comparison is action/scene/compositional queries,
  * where image vectors win on 2 of 3 and are within measurement noise on the third (scene). See
  * the ADR before quoting the jersey-query number as evidence for this path specifically.
- * match_photos / match_photos_hybrid both rank on `image_embedding` (see
+ * match_photos_hybrid ranks on `image_embedding` (since
  * supabase/migrations/20260925240000_match_photos_image_embedding.sql);
  * this function and that migration shipped in the same commit — never one without the other, or
  * queries land in a different space than the column they're matched against and search returns
