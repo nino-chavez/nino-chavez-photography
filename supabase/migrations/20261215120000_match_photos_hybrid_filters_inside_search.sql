@@ -21,8 +21,11 @@
 --     only: the five photos of the smallest public album took 0.4 ms planned for that album and
 --     108 ms through the vector index; the 198 middle-school photos 3.8 ms and 88 ms.
 --   - Takes p_album_keys, a set of albums. NULL means any album; an empty array means none.
---   p_album_key stays and the new argument has a default, so the app deployed before this
---   migration keeps working. The threshold, volatility and search_path are unchanged.
+--   p_album_key stays and the new argument has a default, so the app version deployed before this
+--   migration keeps working against it. The reverse does not hold: the app version that sends
+--   p_album_keys gets "function not found" from the old function and drops the description. Apply
+--   this migration, check the live search, then deploy that app version. The threshold, volatility
+--   and search_path are unchanged.
 --
 -- match_photos is dropped. The app stopped calling it when the search box and the chat moved to
 -- match_photos_hybrid; its last caller was scripts/test-similarity-search-db.ts, removed in the
