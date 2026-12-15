@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { searchChatPhotos, CHAT_RESULT_LIMIT, type ChatPhotoSearchDeps } from './chat-photo-search';
+import type { PhotoMatchDeps } from '$lib/search/photo-match';
+import { searchChatPhotos, CHAT_RESULT_LIMIT } from './chat-photo-search';
 
 interface FakePhoto {
 	photo_id: string;
@@ -114,7 +115,7 @@ function gallery(photos: FakePhoto[], opts: { embeds?: boolean; matchFails?: boo
 		getUnlistedAlbumKeys: async () => ['private'],
 		excludeUnlisted: (query: ReturnType<typeof from>, keys: string[]) =>
 			query.not('album_key', 'in', `(${keys.join(',')})`)
-	} as unknown as ChatPhotoSearchDeps;
+	} as unknown as PhotoMatchDeps;
 
 	return {
 		embedded,

@@ -4,9 +4,9 @@
  * Replaces (well, fronts) the brittle keyword matcher in nlp-query-parser.ts: instead of
  * enumerating phrases, a cheap model (OpenRouter flash-lite, structured output) decomposes the
  * query into structured facets (sport / category / play / jersey / date range) PLUS a
- * `semantic_text` for the caption-embedding vector search. The caller ANDs them together via the
- * `match_photos_hybrid` RPC — which is what lets "volleyball blocks from last summer" combine a
- * sport filter, a play filter, a date range, and semantic ranking in one query.
+ * `semantic_text` for the image-vector search. $lib/search/described-search combines them: sport
+ * and dates filter, the play and category rank — which is what lets "volleyball blocks from last
+ * summer" keep to one sport and season and still find the blocks nobody labelled.
  *
  * WHY a planner and not more keyword rules: relative dates ("last summer", "a couple years ago"),
  * compositional queries, and arbitrary phrasing don't enumerate. WHY a single pass and not an
@@ -35,7 +35,7 @@ import { normColor } from '$lib/identity/sightings';
 const PLANNER_MODEL = 'google/gemini-2.5-flash-lite';
 
 export interface QueryPlan {
-	/** The visual/descriptive part to vector-match against captions. '' for a purely structured query. */
+	/** The visual/descriptive part, matched against the photos. '' for a purely structured query. */
 	semantic_text: string;
 	sport: Sport | null;
 	photo_category: string | null;
@@ -56,6 +56,20 @@ export interface QueryPlan {
 	/** True if anything beyond semantic_text was extracted (so the caller knows the plan is useful). */
 	hasStructure: boolean;
 }
+
+/** A plan that read nothing out of the search. */
+export const EMPTY_PLAN: QueryPlan = {
+	semantic_text: '',
+	sport: null,
+	photo_category: null,
+	play_type: null,
+	jersey_number: null,
+	team_color: null,
+	date_from: null,
+	date_to: null,
+	place: null,
+	hasStructure: false
+};
 
 function buildPlannerPrompt(today: string): string {
 	return `You convert a photo-gallery search query into a structured search plan. Today's date is ${today}.
@@ -109,6 +123,18 @@ export function validatePlan(raw: any): QueryPlan {
 
 	const hasStructure = !!(sport || photo_category || play_type || jersey_number || date_from || date_to);
 	return { semantic_text, sport, photo_category, play_type, jersey_number, team_color, date_from, date_to, place, hasStructure };
+}
+
+/** How the planner read the search, in words, for the line above the results. */
+export function describePlan(plan: QueryPlan): string {
+	const bits: string[] = [];
+	if (plan.sport) bits.push(plan.sport);
+	if (plan.play_type) bits.push(plan.play_type);
+	if (plan.photo_category) bits.push(plan.photo_category);
+	if (plan.date_from || plan.date_to) bits.push(`${plan.date_from ?? '…'} → ${plan.date_to ?? '…'}`);
+	if (plan.semantic_text) bits.push(`“${plan.semantic_text}”`);
+	if (plan.place) bits.push(`place “${plan.place}” (not yet filterable)`);
+	return bits.length ? `Interpreted as ${bits.join(' · ')}` : '';
 }
 
 export interface PlanOptions {
