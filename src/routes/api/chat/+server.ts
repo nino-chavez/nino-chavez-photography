@@ -46,10 +46,12 @@ async function shapePhotos(rows: ChatPhotoRow[]): Promise<ChatPhotoResult[]> {
 
 /**
  * OpenRouter is the photography project's only live model gateway (direct Google keys were
- * revoked 2026-06-08; see $lib/ai/embeddings). This is the model the search tool was probed
- * against in #249.
+ * revoked 2026-06-08; see $lib/ai/embeddings). The model must call `searchPhotos` with usable
+ * arguments, retry an empty search, and answer within chatStopWhen. A model OpenRouter retires
+ * fails every request, so check https://openrouter.ai/api/v1/models when replies start erroring,
+ * and repeat the #249 probe on a replacement; this one passed it on 2026-12-15.
  */
-const CHAT_MODEL = 'google/gemini-2.5-flash';
+const CHAT_MODEL = 'anthropic/claude-haiku-5.5';
 
 const SYSTEM_PROMPT = `You are Shot Bot, the AI assistant for Nino Chavez's photography gallery.
 
@@ -81,8 +83,9 @@ tool's free-text \`query\`, which matches photos by what they show.
 1. Understand their intent (action, emotion, sport, moment, aesthetic)
 2. Use the searchPhotos tool with relevant parameters
 3. If it finds nothing, search once more with a broader or rephrased query before answering
-4. Say plainly what you found, in one or two sentences: how many photos and what they show
+4. Say plainly what you found, in one or two sentences: how many photos (the search's count) and what they show
 5. Describe only what the results actually show; if some are a loose match, say so without dressing it up
+6. Talk about the photos, never about how they were found: no mention of captions, tags, search wording, retries or a search that failed
 
 **About Nino:**
 Professional volleyball photographer with deep expertise in:

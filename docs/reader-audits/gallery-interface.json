@@ -1,14 +1,13 @@
 {
   "version": 1,
   "surface": "gallery interface",
-  "reviewedAt": "2026-12-10T02:53:27.024Z",
-  "reviewedBy": "Claude (agent), for Nino Chavez",
-  "method": "Walked a local dev build against the production database after the migration was applied, in headless Chrome at 390x844 and 1440x900, and looked at the captures. /explore search, 5 queries (player diving for the ball, team celebration hug, blocking at the net, huddle, red jersey serving): the same 24 photos as the live site for each. Find similar for photo 9385c512 (file name DSC00255, which also exists in another album): vector search returned 24 photos, not the source; opening a result shows the lightbox with a find-similar link that carries the photo id. An old link carrying a file name (similar_to=DSC00255) still shows 24 photos from the quality fallback. Not covered: the chat's semantic search (no live chat conversation), screen readers, and real devices.",
-  "sourceDigest": "sha256:c9ae17a89e21f7a146ec3b7eb33f71314698acd62c38c583f95e58a97ca17077",
+  "reviewedAt": "2026-12-15T15:01:54.767Z",
+  "reviewedBy": "Claude (agent)",
+  "method": "Chat model change only; no component or layout edit. Asked a local dev build, reading the production database, 7 different questions through /api/chat (16 replies) and read every reply: a block, a diving save, player #12, golden hour, red-jersey celebrations, backlit serves, what can I find here. Before the search count was passed to the model, 3 of 5 replies to searches misstated it; after, all 10 re-asked replies stated the number of photos returned. Then asked 'show me a volleyball block' in the chat panel and looked at captures at 1024x768 and 375x812: the reply, the '12 photos' line and the photo grid agree. Not covered: opening a result from the chat, keyboard or screen-reader use, real devices, and every screen outside the chat panel.",
+  "sourceDigest": "sha256:33638d4b0483bf636f9c2a2091a415b7da19b79445ce68513f8c3d4c3e572f18",
   "sourceFiles": 205,
   "scope": [
-    "explore search",
-    "find similar",
-    "lightbox find-similar link"
+    "Shot Bot chat panel",
+    "/api/chat replies"
   ]
 }
