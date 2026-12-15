@@ -18,7 +18,7 @@
  *
  * Usage:
  *   OPENROUTER_API_KEY=... npx tsx scripts/discover-ig-sets.ts --album-key rdrsVB \
- *     [--max 10] [--sim 0.9] [--model google/gemini-2.5-flash]
+ *     [--max 10] [--sim 0.9] [--model anthropic/claude-haiku-5.5]
  */
 import { config } from 'dotenv';
 import { resolve, join } from 'path';
@@ -41,7 +41,7 @@ function die(m: string): never { console.error(`❌ ${m}`); process.exit(1); }
 const ALBUM_KEY = flag('album-key');
 const MAX = Math.max(2, Math.min(10, parseInt(flag('max') || '10', 10)));
 const SIM = parseFloat(flag('sim') || '0.9');
-const MODEL = flag('model') || 'google/gemini-2.5-flash';
+const MODEL = flag('model') || 'anthropic/claude-haiku-5.5';
 // --commit appends this proposal's photos to the used-ledger so future runs never re-propose them.
 const COMMIT = process.argv.includes('--commit');
 const LEDGER = join('.temp', 'ig-used-photos.json');
@@ -105,7 +105,10 @@ async function callModel(sys: string, user: string): Promise<string | null> {
 		headers: { Authorization: `Bearer ${OPENROUTER_API_KEY}`, 'Content-Type': 'application/json' },
 		body: JSON.stringify({ model: MODEL, messages: [{ role: 'system', content: sys }, { role: 'user', content: user }], temperature: 0.7 })
 	});
-	if (!res.ok) return null;
+	if (!res.ok) {
+		console.log(`   ⚠️  OpenRouter ${res.status}: ${(await res.text()).slice(0, 200)}`);
+		return null;
+	}
 	const j: any = await res.json();
 	return (j?.choices?.[0]?.message?.content || '').trim() || null;
 }
@@ -130,7 +133,7 @@ async function synthCaption(albumName: string, date: string | null, captions: st
 		const c = (await callModel(sys, user)) ?? '';
 		if (isValidCaption(c)) return c;
 		if (c.length > best.length) best = c;
-		console.log(`   ⚠️  caption attempt ${attempt} rejected (too short / no hashtags) — retrying`);
+		console.log(`   ⚠️  caption attempt ${attempt} rejected (no answer, too short or no hashtags) — retrying`);
 	}
 	return best
 		? `[⚠️ REVIEW — low-confidence caption, rewrite before posting]\n${best}`

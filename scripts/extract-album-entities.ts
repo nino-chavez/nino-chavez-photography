@@ -8,7 +8,9 @@
  *      else MIN(photo_date) from the album's photos — plain code, no LLM), and
  *   2. runs ONE LLM pass (OpenRouter, text-only) over the album names to extract teams
  *      with canonical names + search aliases ("Lewis" → "Lewis University", "Lewis Flyers"),
- *      then upserts teams / team_aliases / album_teams.
+ *      then upserts teams / team_aliases / album_teams. The pass is given the teams already
+ *      stored: without them a re-run proposes "ACC" beside "Aurora Central Catholic High
+ *      School", and --apply would add it as a second team.
  *
  * DRY-RUN BY DEFAULT — prints the full proposed dataset for operator review; --apply writes.
  * Aliases are lowercase-normalized; first writer wins (PK on alias), conflicts are reported.
@@ -25,7 +27,7 @@ import { createClient } from '@supabase/supabase-js';
 const APPLY = process.argv.includes('--apply');
 const MODEL = (() => {
 	const i = process.argv.indexOf('--model');
-	return i >= 0 ? process.argv[i + 1] : 'google/gemini-2.5-flash';
+	return i >= 0 ? process.argv[i + 1] : 'anthropic/claude-haiku-5.5';
 })();
 
 const OPENROUTER_API_KEY = process.env.OPENROUTER_API_KEY;
@@ -69,6 +71,12 @@ async function minPhotoDates(): Promise<Map<string, string>> {
 interface ExtractedTeam { canonical: string; aliases: string[] }
 interface AlbumTeams { album_key: string; teams: ExtractedTeam[] }
 
+async function storedTeams(): Promise<ExtractedTeam[]> {
+	const { data, error } = await supabase.from('teams').select('name, team_aliases(alias)').order('name');
+	if (error || !data) { console.error('❌ fetch teams:', error?.message); process.exit(1); }
+	return data.map((t) => ({ canonical: t.name, aliases: t.team_aliases.map((a) => a.alias) }));
+}
+
 const PROMPT_HEADER = `You extract TEAM/SCHOOL/PROGRAM entities from sports photo album names so a gallery search can resolve the names people actually type.
 
 For each album, identify the competing teams/schools/programs named in the title. Rules:
@@ -78,12 +86,12 @@ For each album, identify the competing teams/schools/programs named in the title
 - Tournament/event albums with no named opposing teams (e.g. "Players Sports Spring Turf Luau") → "teams": [].
 - Same real-world team must get the SAME canonical string in every album it appears in.
 
-Return ONLY a JSON array: [{"album_key": "...", "teams": [{"canonical": "...", "aliases": ["..."]}]}]. No markdown, no commentary.
+- When an album names a team listed under "Known teams", use that team's canonical string exactly as listed.
 
-Albums:
+Return ONLY a JSON array: [{"album_key": "...", "teams": [{"canonical": "...", "aliases": ["..."]}]}]. No markdown, no commentary.
 `;
 
-async function extractBatch(albums: Array<{ album_key: string; album_name: string; sport: string | null }>): Promise<AlbumTeams[]> {
+async function extractBatch(albums: Array<{ album_key: string; album_name: string; sport: string | null }>, known: ExtractedTeam[]): Promise<AlbumTeams[]> {
 	const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
 		method: 'POST',
 		headers: {
@@ -94,9 +102,9 @@ async function extractBatch(albums: Array<{ album_key: string; album_name: strin
 		},
 		body: JSON.stringify({
 			model: MODEL,
-			messages: [{ role: 'user', content: PROMPT_HEADER + JSON.stringify(albums, null, 1) }],
+			messages: [{ role: 'user', content: `${PROMPT_HEADER}\nKnown teams:\n${JSON.stringify(known)}\n\nAlbums:\n${JSON.stringify(albums, null, 1)}` }],
 			temperature: 0,
-			max_tokens: 8192,
+			max_tokens: 32768, // includes the model's reasoning; a 40-album batch used 8,906
 		}),
 	});
 	if (!res.ok) throw new Error(`OpenRouter ${res.status}: ${(await res.text()).slice(0, 200)}`);
@@ -133,12 +141,14 @@ async function main() {
 	console.log(`📅 event_date proposals: ${dateUpdates.length} (${dateUpdates.filter((d) => d.source === 'name').length} from name, rest from min photo_date)`);
 
 	// --- LLM team extraction in batches ---
+	const known = await storedTeams();
+	console.log(`🗂  ${known.length} known teams`);
 	const BATCH = 40;
 	const perAlbum: AlbumTeams[] = [];
 	for (let i = 0; i < albums.length; i += BATCH) {
 		const batch = albums.slice(i, i + BATCH).map(({ album_key, album_name, sport }) => ({ album_key, album_name, sport }));
 		process.stdout.write(`🤖 batch ${i / BATCH + 1}/${Math.ceil(albums.length / BATCH)} (${batch.length} albums)... `);
-		const out = await extractBatch(batch);
+		const out = await extractBatch(batch, known);
 		perAlbum.push(...out);
 		console.log(`${out.length} results`);
 	}

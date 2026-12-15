@@ -23,7 +23,7 @@ import { createClient } from '@supabase/supabase-js';
 const APPLY = process.argv.includes('--apply');
 const MODEL = (() => {
 	const i = process.argv.indexOf('--model');
-	return i >= 0 ? process.argv[i + 1] : 'google/gemini-2.5-flash';
+	return i >= 0 ? process.argv[i + 1] : 'anthropic/claude-haiku-5.5';
 })();
 
 const OPENROUTER_API_KEY = process.env.OPENROUTER_API_KEY;
