@@ -15,6 +15,7 @@
 import { stepCountIs, tool } from 'ai';
 import { z } from 'zod';
 import type { ChatPhotoResult } from './chat-photo-result';
+import { PHOTO_CATEGORIES, PLAY_TYPES_BY_SPORT, SPORTS } from './taxonomy';
 
 /**
  * Steps per reply: a search, one refined retry when the first comes back empty or off-target,
@@ -24,6 +25,17 @@ import type { ChatPhotoResult } from './chat-photo-result';
 export const CHAT_MAX_STEPS = 3;
 export const chatStopWhen = stepCountIs(CHAT_MAX_STEPS);
 
+/** "volleyball: spike, block, ...; soccer: ..." Grouped, because `save` alone reads as any sport's. */
+const PLAYS_BY_SPORT = Object.entries(PLAY_TYPES_BY_SPORT)
+	.filter(([, plays]) => plays.length > 0)
+	.map(([sport, plays]) => `${sport}: ${plays.join(', ')}`)
+	.join('; ');
+
+/**
+ * The labels are listed in the descriptions, not enforced as a zod enum: a value outside the list
+ * then finds nothing and the model searches again, where a rejected call would show the visitor
+ * "Search is unavailable" above the retry's photos.
+ */
 export const searchPhotosInput = z.object({
 	query: z
 		.string()
@@ -31,13 +43,26 @@ export const searchPhotosInput = z.object({
 		.describe(
 			'Free-text description of the photo(s) to find — scene, action, jersey color, lighting, mood, named moment — matched against the photos by meaning. Use this for anything the structured filters do not cover, e.g. "diving save near the sideline", "player in a red jersey", "backlit serve".'
 		),
-	sport_type: z.string().optional().describe('The sport, e.g. volleyball, basketball.'),
-	play_type: z.string().optional().describe('The specific action, e.g. spike, block, serve, dig.'),
+	sport_type: z
+		.string()
+		.optional()
+		.describe(
+			`The sport, one of: ${SPORTS.join(', ')}. Most of the gallery is volleyball, so when the visitor describes a play without naming a sport, pass volleyball unless their words belong to another sport (a goalie, a dunk). Leave it out when the request is not about a play, e.g. "dramatic lighting".`
+		),
+	play_type: z
+		.string()
+		.optional()
+		.describe(`The play the photo should show, from that sport's list. ${PLAYS_BY_SPORT}.`),
 	photo_category: z
 		.string()
 		.optional()
-		.describe('The kind of photo, e.g. action, portrait, celebration.'),
-	jersey_number: z.number().optional().describe('A player jersey number visible in the photo.')
+		.describe(`The kind of photo, one of: ${PHOTO_CATEGORIES.join(', ')}.`),
+	jersey_number: z
+		.number()
+		.optional()
+		.describe(
+			'A player jersey number. Every photo returned has that number on someone in it, though its caption may describe another player.'
+		)
 });
 
 export type SearchPhotosInput = z.infer<typeof searchPhotosInput>;
@@ -49,7 +74,7 @@ export interface SearchPhotosResult {
 }
 
 export const SEARCH_PHOTOS_DESCRIPTION =
-	'Search photos. For descriptive / natural-language requests (a scene, a moment, a jersey color, "diving save near the sideline") pass `query` — it matches the photos by meaning. For exact attribute filters use the structured fields (sport, play type, category, jersey number). `query` takes precedence when provided. If a search returns no photos, try once more with a broader or rephrased query before answering.';
+	'Search photos. For descriptive / natural-language requests (a scene, a moment, a jersey color, "diving save near the sideline") pass `query` — it matches the photos by meaning. For exact attributes use the structured fields (sport, play type, category, jersey number). They combine with `query`: only photos of that sport or jersey number are returned, and photos with that play type or category come first. Pass every field the request names. If a search returns no photos, try once more with a broader or rephrased query before answering.';
 
 /** Build the tool around the route's `execute`, so the schema key is checked by the compiler. */
 export function searchPhotosTool(

@@ -1,10 +1,10 @@
 {
   "version": 1,
   "surface": "gallery interface",
-  "reviewedAt": "2026-12-15T15:01:54.767Z",
+  "reviewedAt": "2026-12-15T15:32:43.591Z",
   "reviewedBy": "Claude (agent)",
-  "method": "Chat model change only; no component or layout edit. Asked a local dev build, reading the production database, 7 different questions through /api/chat (16 replies) and read every reply: a block, a diving save, player #12, golden hour, red-jersey celebrations, backlit serves, what can I find here. Before the search count was passed to the model, 3 of 5 replies to searches misstated it; after, all 10 re-asked replies stated the number of photos returned. Then asked 'show me a volleyball block' in the chat panel and looked at captures at 1024x768 and 375x812: the reply, the '12 photos' line and the photo grid agree. Not covered: opening a result from the chat, keyboard or screen-reader use, real devices, and every screen outside the chat panel.",
-  "sourceDigest": "sha256:33638d4b0483bf636f9c2a2091a415b7da19b79445ce68513f8c3d4c3e572f18",
+  "method": "Chat search change only; no component or layout edit. Served a local production build reading the production database and asked /api/chat 26 questions in three rounds, reading every reply and the sport and play of every photo returned. The first round showed the new tool wording sending 'diving save near the sideline' back to soccer, so the wording changed; the final build answered that question with 12 volleyball digs, and 'dramatic lighting' with photos of several sports. Sampled the model's search arguments 6 times for each of 16 questions on the final wording; all 6 agreed each time. Then asked two questions in the chat panel and looked at captures at 1024x768 and 375x812: the reply, the '12 photos' line and the photo grid agree. Not covered: opening a result from the chat, keyboard or screen-reader use, real devices, and every screen outside the chat panel.",
+  "sourceDigest": "sha256:2c00658a926bff8ce7d4d804138c8cadd780c1ce830dc701d2a23918e28c2b9a",
   "sourceFiles": 205,
   "scope": [
     "Shot Bot chat panel",
