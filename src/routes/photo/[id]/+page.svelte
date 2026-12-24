@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { base } from '$app/paths';
-	import { goto } from '$app/navigation';
+	import { afterNavigate, goto } from '$app/navigation';
 	import DownloadButton from '$lib/components/photo/DownloadButton.svelte';
 	import { Link, Check } from 'lucide-svelte';
 	import { toast } from '$lib/stores/toast.svelte';
@@ -93,15 +93,10 @@
 		return undefined;
 	});
 
-	function handleClose() {
-		// Navigate back if we have history, otherwise fallback to explore
-		// Note: document.referrer is unreliable, use history.length instead
-		if (window.history.length > 1) {
-			history.back();
-		} else {
-			goto(`${base}/explore`);
-		}
-	}
+	// Back is offered only to someone who came from another gallery page. For a shared link, back is
+	// whatever app the link was in; that visitor gets the event link instead.
+	let cameFromGallery = $state(false);
+	afterNavigate(({ from }) => (cameFromGallery = from !== null));
 
 	// NEW: Handle related photo click
 	function handleRelatedPhotoClick(photo: Photo) {
@@ -226,8 +221,13 @@
 			<!-- Main Photo Card -->
 			<article class="photo-stage">
 				<header class="photo-stage__header">
-					<button onclick={handleClose} class="photo-stage__back">← Back</button>
+					{#if cameFromGallery}
+						<button onclick={() => history.back()} class="photo-stage__back">← Back</button>
+					{/if}
 					<h1>{data.photo.title}</h1>
+					{#if data.photo.album_key}
+						<a href="{base}/albums/{data.photo.album_key}" class="photo-stage__event">See all photos from this event</a>
+					{/if}
 				</header>
 				<!-- CLS Fix: Reserve space with aspect-ratio to prevent layout shifts -->
 				<div
@@ -356,9 +356,11 @@
 	.photo-viewer { position: fixed; inset: 64px 0 0; z-index: 50; overflow-y: auto; background: var(--color-charcoal-950); }
 	.photo-viewer__inner { min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 24px 32px 48px; }
 	.photo-stage { width: min(1180px, 100%); }
-	.photo-stage__header { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 20px; padding-bottom: 16px; }
+	.photo-stage__header { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 20px; padding-bottom: 16px; }
 	.photo-stage__header h1 { margin: 0; color: var(--color-charcoal-50); font-family: Montserrat, sans-serif; font-size: 20px; font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; }
 	.photo-stage__back { min-height: 44px; padding: 0; background: transparent; color: var(--color-charcoal-300); font-size: 14px; }
+	.photo-stage__event { display: inline-flex; align-items: center; min-height: 44px; margin-left: auto; color: var(--color-gold-400); font-size: 14px; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
+	.photo-stage__event:hover { color: var(--color-gold-300); }
 	.photo-stage__back:hover { color: var(--color-gold-400); }
 	.photo-stage__image { position: relative; width: 100%; height: min(60svh, 720px); overflow: hidden; background: var(--color-charcoal-900); }
 	.photo-stage__metadata, .photo-stage__exif { display: flex; flex-wrap: wrap; gap: 10px 20px; padding-block: 16px; border-bottom: 1px solid var(--color-charcoal-800); color: var(--color-charcoal-300); font-size: 13px; }
@@ -367,12 +369,12 @@
 	.photo-stage__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding-top: 18px; }
 	.photo-stage__copy { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 10px 16px; border: 1px solid var(--color-charcoal-700); border-radius: 0; background: transparent; color: white; }
 	.photo-stage__copy:hover { border-color: var(--color-gold-500); }
-	.photo-stage__back:focus-visible, .photo-stage__copy:focus-visible { outline: 2px solid var(--color-gold-500); outline-offset: 3px; }
+	.photo-stage__back:focus-visible, .photo-stage__event:focus-visible, .photo-stage__copy:focus-visible { outline: 2px solid var(--color-gold-500); outline-offset: 3px; }
 	.photo-related { width: min(1180px, 100%); margin-top: 38px; }
 	@media (max-width: 640px) {
 		.photo-viewer__inner { padding: 12px 20px 40px; }
-		.photo-stage__header { grid-template-columns: 1fr; gap: 4px; }
-		.photo-stage__back { justify-self: start; }
+		.photo-stage__header { flex-direction: column; align-items: flex-start; }
+		.photo-stage__event { margin-left: 0; }
 		.photo-stage__header h1 { font-size: 18px; }
 		.photo-stage__actions > :global(*) { flex: 1 1 auto; }
 	}
