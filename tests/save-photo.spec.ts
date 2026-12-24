@@ -116,7 +116,7 @@ test.describe('on a phone that can share files', () => {
 		await page.getByRole('button', { name: /Web Quality/ }).tap();
 		await page.getByRole('button', { name: 'Close download sizes' }).tap();
 		await page.keyboard.press('ArrowRight');
-		await expect(viewer.getByText(/^2 \/ /).first()).toBeVisible();
+		await expect(viewer.getByText(/^2 \/ /).filter({ visible: true })).toBeVisible();
 		const arrived = page.waitForResponse('**/api/download?**');
 		release();
 		await (await arrived).finished();
