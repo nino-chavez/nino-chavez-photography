@@ -6,7 +6,6 @@ type Dimensions = Record<string, unknown>;
 
 /** Identifier-free raw input. This shape never leaves the server module. */
 export interface V2ReportEvent {
-	event_id?: string;
 	event_name: PostHogEventName;
 	occurred_at: string;
 	album_key: string | null;
@@ -66,6 +65,9 @@ const labels: Record<PostHogEventName, string> = {
 	search_result_selected: 'Search results selected', filters_applied: 'Filters applied', experiment_exposed: 'Experiment exposures'
 };
 
+/** The gallery's own events. The other sites report theirs elsewhere. */
+const GALLERY_EVENT_NAMES = POSTHOG_EVENT_NAMES.filter((event) => !event.startsWith('site_') && !event.startsWith('content_') && event !== 'demo_section_viewed');
+
 function text(value: unknown): string | null {
 	return typeof value === 'string' && value.length > 0 ? value : null;
 }
@@ -110,7 +112,7 @@ function dimension(row: CountableObservation, key: string): string | null {
 }
 
 function matchesScope(row: CountableObservation, query: ReportQuery, publicAlbumKeys: Set<string>): boolean {
-	if (row.eventName.startsWith('site_') || row.eventName.startsWith('content_') || row.eventName === 'demo_section_viewed') return false;
+	if (!GALLERY_EVENT_NAMES.includes(row.eventName)) return false;
 	// A photo without an album cannot be checked against current visibility, so it cannot enter public output.
 	if (row.photoId && !row.albumKey) return false;
 	if (row.albumKey && !publicAlbumKeys.has(row.albumKey)) return false;
@@ -172,7 +174,7 @@ export function buildV2ReportProjection(
 	return {
 		available: true,
 		coverage: { start: query.start, end: query.end, ...bounds, label: coverageLabel(bounds) },
-		counts: [...POSTHOG_EVENT_NAMES.filter((event) => !event.startsWith('site_') && !event.startsWith('content_') && event !== 'demo_section_viewed').map((event) => ({ event, label: labels[event], count: counts.get(event) ?? 0 })), ...[...shareOutcomes.values()].map((outcome) => ({event: 'share_action' as const, ...outcome}))]
+		counts: [...GALLERY_EVENT_NAMES.map((event) => ({ event, label: labels[event], count: counts.get(event) ?? 0 })), ...[...shareOutcomes.values()].map((outcome) => ({event: 'share_action' as const, ...outcome}))]
 	};
 }
 
@@ -197,25 +199,41 @@ async function readAll<T>(page: (from: number) => PromiseLike<{ data: T[] | null
 	}
 }
 
-/** Classification history is private and identifier-bearing; read it only for raw events already selected for this projection. */
-export async function fetchLatestV2Classifications(client: SupabaseClient, eventIds: readonly string[]): Promise<Map<string, string>> {
-	const ids = [...new Set(eventIds.filter(Boolean))];
-	const batches = Array.from({ length: Math.ceil(ids.length / 100) }, (_, index) => ids.slice(index * 100, index * 100 + 100));
-	const rows: Array<{ event_id: string; classification: string; classification_version?: number }> = [];
+/** Days read at once. A Worker holds six connections open, and the page's other reads need some. */
+const PARALLEL_DAYS = 4;
+
+type RawRow = Omit<V2ReportEvent, 'classification'> & { analytics_event_v2_classifications: Array<{ classification: string }> };
+
+/**
+ * The raw events a report can count, from the start of `first` up to `before` (UTC dates), each with
+ * its latest classification. The rest of the table (other sites' events, and audiences this report
+ * leaves out) is about half of it, so it is not read. Each day is paged on its own because a page
+ * costs more the further it starts into its window: as one window, a month took a minute.
+ */
+export async function fetchRawV2Events(client: SupabaseClient, query: ReportQuery, first: string, before: string): Promise<V2ReportEvent[]> {
+	const midnight = (date: string) => Date.parse(`${date}T00:00:00Z`);
+	const days = Array.from({ length: Math.round((midnight(before) - midnight(first)) / 86_400_000) }, (_, index) => midnight(first) + index * 86_400_000);
+	const readDay = (day: number) => readAll<RawRow>((from) => {
+		const events = client.from('analytics_events_v2')
+			.select('event_name, occurred_at, album_key, photo_id, traffic_context, properties, analytics_event_v2_classifications(classification)')
+			.gte('occurred_at', new Date(day).toISOString()).lt('occurred_at', new Date(day + 86_400_000).toISOString())
+			.in('event_name', GALLERY_EVENT_NAMES);
+		// A conservative report counts recorded audience only; a classification can take a row out of it, never bring one in.
+		return (query.traffic === 'conservative' ? events.eq('traffic_context', 'audience') : events)
+			.order('occurred_at').order('event_id')
+			.order('classification_version', { referencedTable: 'analytics_event_v2_classifications', ascending: false })
+			.limit(1, { referencedTable: 'analytics_event_v2_classifications' })
+			.range(from, from + 999);
+	});
+	const found: RawRow[][] = [];
 	let next = 0;
-	await Promise.all(Array.from({ length: Math.min(4, batches.length) }, async () => {
-		while (next < batches.length) {
-			const batch = batches[next++];
-			rows.push(...await readAll((from) => client.from('analytics_event_v2_classifications')
-				.select('event_id, classification, classification_version').in('event_id', batch)
-				.order('event_id').order('classification_version', { ascending: false }).range(from, from + 999)));
+	await Promise.all(Array.from({ length: PARALLEL_DAYS }, async () => {
+		while (next < days.length) {
+			const index = next++;
+			found[index] = await readDay(days[index]);
 		}
 	}));
-	const latest = new Map<string, string>();
-	for (const row of rows.sort((a, b) => a.event_id.localeCompare(b.event_id) || Number(b.classification_version ?? 0) - Number(a.classification_version ?? 0))) {
-		if (!latest.has(row.event_id)) latest.set(row.event_id, row.classification);
-	}
-	return latest;
+	return found.flat().map(({ analytics_event_v2_classifications: latest, ...row }) => ({ ...row, classification: latest[0]?.classification ?? null }));
 }
 
 /** Reads raw and archive sources server-side; raw and archive buckets are disjoint by migration contract. */
@@ -224,10 +242,7 @@ export async function fetchV2ReportProjection(client: SupabaseClient, query: Rep
 		const first = new Date(`${query.start}T00:00:00Z`); first.setUTCDate(first.getUTCDate() - 1);
 		const last = new Date(`${query.end}T00:00:00Z`); last.setUTCDate(last.getUTCDate() + 2);
 		const [rawRows, archivedRows, rawStart, archiveStart, archiveEnd] = await Promise.all([
-			readAll<V2ReportEvent>((from) => client.from('analytics_events_v2')
-				.select('event_id, event_name, occurred_at, album_key, photo_id, traffic_context, properties')
-				.gte('occurred_at', first.toISOString()).lt('occurred_at', last.toISOString())
-				.order('occurred_at', { ascending: true }).range(from, from + 999)),
+			fetchRawV2Events(client, query, first.toISOString().slice(0, 10), last.toISOString().slice(0, 10)),
 			readAll<V2ArchivedTotal>((from) => client.from('analytics_v2_archived_totals')
 				.select('bucket_date, event_name, traffic_context, album_key, photo_id, dimensions, event_count, export_eligible_count, last_recorded_at')
 				.gte('bucket_date', query.start).lte('bucket_date', query.end)
@@ -237,8 +252,6 @@ export async function fetchV2ReportProjection(client: SupabaseClient, query: Rep
 			client.from('analytics_v2_archived_totals').select('bucket_date').order('bucket_date', { ascending: false }).limit(1)
 		]);
 		if (rawStart.error || archiveStart.error || archiveEnd.error) throw rawStart.error ?? archiveStart.error ?? archiveEnd.error;
-		const latestClassification = await fetchLatestV2Classifications(client, rawRows.flatMap((row) => row.event_id ? [row.event_id] : []));
-		for (const row of rawRows) row.classification = row.event_id ? latestClassification.get(row.event_id) ?? null : null;
 		const rawRetainedFrom = rawStart.data?.[0]?.occurred_at ?? null;
 		const archivedFrom = archiveStart.data?.[0]?.bucket_date ?? null;
 		const archivedThrough = archiveEnd.data?.[0]?.bucket_date ?? null;
