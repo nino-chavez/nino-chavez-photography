@@ -170,45 +170,7 @@ export const load: LayoutServerLoad = async () => {
 
 ## Motion/Animation Patterns
 
-Use centralized motion tokens from `src/lib/motion-tokens.ts`.
-
-**Motion Tokens:**
-
-```typescript
-// src/lib/motion-tokens.ts
-export const MOTION = {
-    spring: {
-        gentle: { type: 'spring', stiffness: 100, damping: 20 },
-        snappy: { type: 'spring', stiffness: 300, damping: 30 },
-        bouncy: { type: 'spring', stiffness: 400, damping: 10 }
-    },
-    duration: {
-        fast: 0.15,
-        normal: 0.3,
-        slow: 0.5
-    }
-};
-```
-
-**Usage:**
-
-```svelte
-<script>
-    import { Motion } from 'svelte-motion';
-    import { MOTION } from '$lib/motion-tokens';
-</script>
-
-<Motion
-    let:motion
-    initial={{ opacity: 0, scale: 0.9 }}
-    animate={{ opacity: 1, scale: 1 }}
-    transition={MOTION.spring.snappy}
->
-    <div use:motion>
-        Content
-    </div>
-</Motion>
-```
+Animations are CSS. The keyframes and `animate-*` utilities are in `src/app.css`; reuse one before adding another. [DESIGN.md](../DESIGN.md) sets durations, easing and the rule that `prefers-reduced-motion` always wins. There is no animation library: `svelte-motion` and `src/lib/motion-tokens.ts` were removed in March 2026 for performance.
 
 ---
 

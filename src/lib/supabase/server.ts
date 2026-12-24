@@ -54,11 +54,11 @@ const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY || 'placeholder-k
 
 // Validate environment variables are set (will warn but not throw during build)
 if (!import.meta.env.VITE_SUPABASE_URL && import.meta.env.PROD) {
-  console.error('[Server] Missing VITE_SUPABASE_URL environment variable. Please add it to Vercel.');
+  console.error('[Server] Missing VITE_SUPABASE_URL environment variable. Please add it to the Cloudflare Pages project.');
 }
 
 if (!import.meta.env.VITE_SUPABASE_ANON_KEY && import.meta.env.PROD) {
-  console.error('[Server] Missing VITE_SUPABASE_ANON_KEY environment variable. Please add it to Vercel.');
+  console.error('[Server] Missing VITE_SUPABASE_ANON_KEY environment variable. Please add it to the Cloudflare Pages project.');
 }
 
 /**

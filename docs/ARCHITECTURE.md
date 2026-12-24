@@ -66,7 +66,7 @@
 |-------|------------|---------|
 | **Frontend** | SvelteKit 2.x + Svelte 5 | SSR application framework |
 | **Styling** | Tailwind CSS 4 | Utility-first CSS |
-| **Animation** | svelte-motion | Component animations |
+| **Animation** | CSS keyframes in `src/app.css` | Component animations |
 | **Icons** | lucide-svelte | Icon library |
 | **Database** | Supabase PostgreSQL | Photo metadata, user data |
 | **Photo CDN** | Cloudflare Images | Original photo hosting |

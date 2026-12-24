@@ -16,55 +16,9 @@
 
 ## Client Setup
 
-### Browser Client (src/lib/supabase/client.ts)
-
-**Always use for:**
-- Client-side data fetching
-- User-triggered actions
-- Real-time subscriptions
-
-**Pattern:**
-```typescript
-import { createClient } from '@supabase/supabase-js';
-
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
-const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
-
-export const supabase = createClient(supabaseUrl, supabaseKey);
-```
-
-**Usage:**
-```typescript
-import { supabase } from '$lib/supabase/client';
-
-// Query
-const { data, error } = await supabase
-  .from('photo_metadata')
-  .select('*')
-  .limit(10);
-```
-
 ### Server Client (src/lib/supabase/server.ts)
 
-**Always use for:**
-- Server-side data fetching (+page.server.ts, +layout.server.ts)
-- API routes (+server.ts)
-- Scripts that need to bypass RLS
-
-**Pattern:**
-```typescript
-import { createClient } from '@supabase/supabase-js';
-
-const supabaseUrl = process.env.VITE_SUPABASE_URL!;
-const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
-
-export const supabase = createClient(supabaseUrl, supabaseServiceKey, {
-  auth: {
-    autoRefreshToken: false,
-    persistSession: false
-  }
-});
-```
+`supabaseServer` is already created there with the **anon** key, so row-level security applies to it as it does to any visitor. Import it, or better, one of the query functions in the same file. Do not create another client in `src/`.
 
 **Usage in +page.server.ts:**
 ```typescript
@@ -76,6 +30,10 @@ export const load: PageServerLoad = async ({ url }) => {
   return { photos };
 };
 ```
+
+### Browser Client (src/lib/supabase/client.ts)
+
+Nothing imports this file today. Every Supabase read runs in a server load function or an API route. Check that a load function cannot do the job before adding a browser read.
 
 ---
 
@@ -118,9 +76,10 @@ export async function fetchPhotos(options: {
   limit?: number;
   offset?: number;
 }) {
-  let query = supabase
+  let query = supabaseServer
     .from('photo_metadata')
     .select('*')
+    .not('sharpness', 'is', null) // skip photos that are not processed yet
     .order('photo_date', { ascending: false });
 
   if (options.sportType) {
@@ -447,7 +406,7 @@ export async function fetchPhotosBySport(sport: string, limit = 24) {
   // Implementation here
 }
 
-// In component/page:
+// In +page.server.ts:
 import { fetchPhotosBySport } from '$lib/supabase/server';
 const photos = await fetchPhotosBySport('volleyball');
 ```
@@ -457,12 +416,12 @@ const photos = await fetchPhotosBySport('volleyball');
 ## Related Documentation
 
 - [Supabase JS Client Docs](https://supabase.com/docs/reference/javascript)
-- `src/lib/supabase/client.ts` - Browser client implementation
+- `src/lib/supabase/client.ts` - Browser client (no importers today)
 - `src/lib/supabase/server.ts` - Server client implementation
 - `database/performance-indexes.sql` - Index definitions
 
 ---
 
-**Version:** 1.0
-**Last Updated:** 2025-10-28
+**Version:** 1.1
+**Last Updated:** 2026-12-24
 **Maintained By:** Agent-OS

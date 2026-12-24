@@ -1,6 +1,6 @@
 # Ingest Rebuild (#10) — unified structured ingest, no EXIF round-trip
 
-**Status:** Scoped, not implemented. The last legacy path of the north-star rebuild. Implement fresh.
+**Status:** Built and cut over on 2026-06-11 (`517c2363`): `scripts/ingest-album.ts`. Kept as the design record; the text below describes the system it replaced. ENRICHMENT_WORKFLOW.md is the current procedure.
 **Unlocks:** the `players` column drop (#5), provenance/versioning, confidence-scored extraction, native new-album processing.
 
 ## Why
