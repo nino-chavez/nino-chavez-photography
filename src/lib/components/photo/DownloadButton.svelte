@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Download, Check } from 'lucide-svelte';
+	import { Download, Check, X } from 'lucide-svelte';
 	import Typography from '$lib/components/ui/Typography.svelte';
 	import { toast } from '$lib/stores/toast.svelte';
 	import { untrack } from 'svelte';
@@ -7,7 +7,7 @@
 	import { cfImageUrl } from '$lib/utils/cloudflare-images';
 	import { startDownloadLifecycle, trackEngagement, trackDownloadDiagnostic } from '$lib/analytics/client';
 	import { isDownloadableImageResponse } from '$lib/analytics/download-response';
-	import { browserDevice, handOffPhoto } from '$lib/photo/save-photo';
+	import { browserDevice, handOffPhoto, usesShareSheet } from '$lib/photo/save-photo';
 	import type { Photo } from '$types/photo';
 
 	interface Props {
@@ -63,18 +63,27 @@
 		}
 	}
 
-	type Lifecycle = ReturnType<typeof startDownloadLifecycle>;
+	interface Prepared {
+		file: File;
+		photo: Photo;
+		visit: number;
+		lifecycle: ReturnType<typeof startDownloadLifecycle>;
+	}
 	/** A photo that arrived after the tap that asked for it had expired. One more tap hands it over. */
-	let ready = $state.raw<{ file: File; lifecycle: Lifecycle } | null>(null);
+	let ready = $state.raw<Prepared | null>(null);
+	/** Goes up when the visitor leaves a photo, so a slow one is never offered over the next. */
+	let visit = 0;
 
 	async function handleDownload(url: string, filename: string, event?: MouseEvent) {
 		event?.stopPropagation();
 		downloading = true;
 		downloadSuccess = false;
-		const lifecycle = startDownloadLifecycle('single_photo', { photoId: photo.id, albumKey: photo.album_key }, 1);
+		const asked = { photo, visit };
+		const { id: photoId, album_key: albumKey } = photo;
+		const lifecycle = startDownloadLifecycle('single_photo', { photoId, albumKey }, 1);
 
 		try {
-			lifecycle.itemRequested(photo.id, photo.album_key);
+			lifecycle.itemRequested(photoId, albumKey);
 			// Use our proxy endpoint to avoid CORS issues (include base path)
 			const proxyUrl = `${base}/api/download?url=${encodeURIComponent(url)}&filename=${encodeURIComponent(filename)}`;
 			const response = await fetch(proxyUrl);
@@ -82,29 +91,37 @@
 				throw new Error('download_item_failed');
 			}
 			const blob = await response.blob();
-			lifecycle.itemPrepared(photo.id, photo.album_key, blob.size);
+			lifecycle.itemPrepared(photoId, albumKey, blob.size);
 			lifecycle.prepared();
-			await deliver(new File([blob], filename, { type: 'image/jpeg' }), lifecycle);
+			await deliver({ ...asked, file: new File([blob], filename, { type: 'image/jpeg' }), lifecycle });
 		} catch (error) {
 			lifecycle.failed('request', 'client_request_failed');
 			console.error('Download failed:', error);
-			trackDownloadDiagnostic({ photoId: photo.id, albumKey: photo.album_key, source: 'download-button', status: 'failed', errorCode: 'client_request_failed' });
-			showMenu = false;
+			trackDownloadDiagnostic({ photoId, albumKey, source: 'download-button', status: 'failed', errorCode: 'client_request_failed' });
+			if (asked.visit === visit) showMenu = false;
 			toast.error('Download failed. Please try again.');
 		} finally {
 			downloading = false;
 		}
 	}
 
-	async function deliver(file: File, lifecycle: Lifecycle) {
-		const handoff = await handOffPhoto(browserDevice(), file);
-		if (handoff === 'needs-tap') {
-			ready = { file, lifecycle };
+	async function deliver(prepared: Prepared) {
+		const { file, lifecycle } = prepared;
+		const { id: photoId, album_key: albumKey } = prepared.photo;
+		const device = browserDevice();
+		if (prepared.visit !== visit && usesShareSheet(device, file)) {
+			lifecycle.cancelled('handoff');
+			return;
+		}
+		const handoff = await handOffPhoto(device, file);
+		const here = prepared.visit === visit;
+		if (handoff === 'needs-tap' && here) {
+			ready = prepared;
 			showMenu = true;
 			return;
 		}
-		ready = null;
-		if (handoff === 'cancelled') {
+		if (here) ready = null;
+		if (handoff === 'cancelled' || handoff === 'needs-tap') {
 			lifecycle.cancelled('handoff');
 			return;
 		}
@@ -112,8 +129,9 @@
 
 		// Capture the download for the popularity engine (fire-and-forget; the server
 		// dedups per session/day, so multiple size picks don't inflate the count).
-		trackEngagement('download', { photoId: photo.id, albumKey: photo.album_key, source: 'download-button' });
-		trackDownloadDiagnostic({ photoId: photo.id, albumKey: photo.album_key, source: 'download-button', status: 'requested' });
+		trackEngagement('download', { photoId, albumKey, source: 'download-button' });
+		trackDownloadDiagnostic({ photoId, albumKey, source: 'download-button', status: 'requested' });
+		if (!here) return;
 
 		// The share sheet showed the person what happened, and does not say whether they saved it.
 		if (handoff === 'shared') {
@@ -123,6 +141,7 @@
 		// The browser accepted a download request; it cannot prove the transfer completed.
 		downloadSuccess = true;
 		setTimeout(() => {
+			if (prepared.visit !== visit) return;
 			downloadSuccess = false;
 			showMenu = false;
 		}, 2000);
@@ -130,7 +149,7 @@
 
 	async function handOverReady(event: MouseEvent) {
 		event.stopPropagation();
-		if (ready) await deliver(ready.file, ready.lifecycle);
+		if (ready) await deliver(ready);
 	}
 
 	function closeMenu() {
@@ -142,7 +161,11 @@
 	// The viewer keeps this button while it moves between photos.
 	$effect(() => {
 		void photo.id;
-		return () => untrack(closeMenu);
+		return () => untrack(() => {
+			visit += 1;
+			downloadSuccess = false;
+			closeMenu();
+		});
 	});
 
 	function toggleMenu(event: MouseEvent) {
@@ -222,8 +245,13 @@
 			class="download-menu download-menu-animate absolute {variant === 'compact' ? 'right-0' : 'left-0'} top-full mt-2 w-72 bg-charcoal-900 border border-charcoal-800 rounded-lg shadow-xl z-50 overflow-hidden"
 		>
 				<!-- Header -->
-				<div class="px-4 py-3 border-b border-charcoal-800">
+				<div class="flex min-h-[44px] items-center justify-between pl-4 border-b border-charcoal-800 {sheet ? '' : 'pr-4'}">
 					<Typography variant="h3" class="text-sm">Choose Download Size</Typography>
+					{#if sheet}
+						<button onclick={(event) => { event.stopPropagation(); closeMenu(); }} aria-label="Close download sizes" class="flex h-11 w-11 items-center justify-center text-charcoal-300 transition-colors hover:text-white">
+							<X class="h-5 w-5" aria-hidden="true" />
+						</button>
+					{/if}
 				</div>
 
 				{#if ready}

@@ -42,6 +42,13 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 390, height: 664 }
 		await page.getByRole('button', { name: 'Download photo' }).click();
 		await expectOnScreen(page, sizes);
 
+		const close = page.getByRole('button', { name: 'Close download sizes' });
+		if (viewport.width === 1440) await expect(close).toHaveCount(0);
+		else {
+			await close.click();
+			await expect(sizes).toBeHidden();
+		}
+
 		await page.goto(album);
 		await page.locator('.album-photo-grid .photo-card').first().click();
 		const viewer = page.getByRole('dialog', { name: 'Photo lightbox' });
@@ -88,6 +95,34 @@ test.describe('on a phone that can share files', () => {
 		await page.getByRole('button', { name: 'Save or share photo' }).tap();
 		await expect.poll(async () => (await shared(page)).length).toBe(2);
 		await expect(page.getByRole('group', { name: 'Download sizes' })).toBeHidden();
+	});
+
+	test('a photo still loading is not offered over the next one', async ({ page }) => {
+		let release = () => {};
+		const held = new Promise<void>((resolve) => { release = resolve; });
+		await page.route('**/api/download?**', async (route) => { await held; await route.continue(); });
+		await page.addInitScript(() => {
+			Object.assign(window, { shared: [] });
+			Object.defineProperty(navigator, 'canShare', { configurable: true, value: () => true });
+			Object.defineProperty(navigator, 'share', { configurable: true, value: async () => {
+				(window as unknown as { shared: string[] }).shared.push('shared');
+				throw new DOMException('', 'NotAllowedError');
+			} });
+		});
+		await page.goto(album);
+		await page.locator('.album-photo-grid .photo-card').first().tap();
+		const viewer = page.getByRole('dialog', { name: 'Photo lightbox' });
+		await viewer.getByRole('button', { name: 'Download photo' }).tap();
+		await page.getByRole('button', { name: /Web Quality/ }).tap();
+		await page.getByRole('button', { name: 'Close download sizes' }).tap();
+		await page.keyboard.press('ArrowRight');
+		await expect(viewer.getByText(/^2 \/ /).first()).toBeVisible();
+		const arrived = page.waitForResponse('**/api/download?**');
+		release();
+		await (await arrived).finished();
+		await expect(viewer.getByRole('button', { name: 'Download photo' })).toBeEnabled();
+		await expect(page.getByText('Your photo is ready.')).toHaveCount(0);
+		expect(await shared(page)).toEqual([]);
 	});
 
 	test('closing the share sheet keeps the sizes open and reports no failure', async ({ page }) => {
