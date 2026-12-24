@@ -274,6 +274,20 @@
 		animation: bulk-menu-appear 0.15s ease-out forwards;
 	}
 
+	/* On a small screen the button can sit anywhere in its row, so the menu opens along the bottom
+	   of the screen instead of hanging from it. Same widths as the single-photo sizes. */
+	@media (max-width: 640px), (max-height: 500px) {
+		.bulk-download-menu {
+			position: fixed;
+			inset: auto 12px calc(12px + env(safe-area-inset-bottom));
+			width: auto;
+			max-width: 480px;
+			max-height: calc(100% - 24px - env(safe-area-inset-bottom));
+			margin: 0 auto;
+			overflow-y: auto;
+		}
+	}
+
 	@media (prefers-reduced-motion: reduce) {
 		.bulk-download-menu {
 			animation: none;
