@@ -1,15 +1,12 @@
 {
   "version": 1,
   "surface": "gallery interface",
-  "reviewedAt": "2026-12-24T21:51:59.553Z",
+  "reviewedAt": "2026-12-24T23:38:45.760Z",
   "reviewedBy": "Claude (agent)",
-  "method": "Served a local production build reading the production gallery. Walked a shared photo page, the album photo viewer and the gallery search in headless Chrome at 390x844, 390x664, 844x390 and 1440x900, and looked at captures at 390x844 and 1440x900; a second agent read the captures cold and found nothing blocking. Every download size was on screen and clickable, the phone sheet closed from its button, Escape closed the sizes before the viewer, and the event link opened the album. The share sheet was a stand-in: success, closing it, an expired tap, no support, and leaving the photo while it loads were each exercised. Checked number searches alone, with a play and with a category, the line shown when a play finds nothing, and the Attack filter. Not covered: a real iPhone or Android share sheet, Safari, screen readers, and every other screen.",
-  "sourceDigest": "sha256:bef40c5744fd08d08e259131ea62a6f3529144c3e54ac84b99488fdee517739b",
+  "method": "Served the changed app locally, reading the production gallery. Opened a public album in headless Chrome at 320x568, 390x844, 844x390, 768x1024 and 1280x800, opened Download All at each size, and looked at the 390x844 capture. The whole menu was on screen, both quality buttons were clickable, a tap outside closed it, and the page no longer scrolled sideways. No wording changed. Not covered: a private shared album page, which uses the same menu, a completed ZIP download, Safari, a real phone and a screen reader.",
+  "sourceDigest": "sha256:98c2edd86b63366673e5bb3f296620cab83cc6fd7b7d1d0510ca7972a62eea4d",
   "sourceFiles": 205,
   "scope": [
-    "photo page",
-    "download sizes in the photo page and viewer",
-    "gallery search and filters",
-    "analytics Data page load time"
+    "album download menu"
   ]
 }

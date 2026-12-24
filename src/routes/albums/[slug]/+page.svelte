@@ -440,6 +440,5 @@
 		.collection-heading h2 { font-size: 22px; }
 		.album-search { flex: 1 1 120px; }
 		.collection-tools { gap: 8px; }
-		.collection-tools :global(.bulk-download-menu) { left: 0; right: auto; max-width: calc(100vw - 40px); }
 	}
 </style>

@@ -188,3 +188,22 @@ test('the Attack filter shows the attacks', async ({ page }) => {
 	await expect(page).toHaveURL(/play_type=spike/);
 	await expect(page.getByText('Play: Attack')).toBeVisible();
 });
+
+for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }, { width: 844, height: 390 }, { width: 1440, height: 900 }]) {
+	test(`the album download menu is on screen at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+		await page.setViewportSize(viewport);
+		await page.goto(album);
+		await page.waitForLoadState('networkidle');
+		await page.getByRole('button', { name: 'Download all photos' }).click();
+		const menu = page.locator('.bulk-download-menu');
+		await menu.evaluate((node) => Promise.all(node.getAnimations().map((animation) => animation.finished)));
+		const box = (await menu.boundingBox())!;
+		expect(box.x).toBeGreaterThanOrEqual(0);
+		expect(box.y).toBeGreaterThanOrEqual(0);
+		expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
+		expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
+		for (const name of [/High Quality/, /Original/]) await menu.getByRole('button', { name }).click({ trial: true });
+		await page.mouse.click(5, 5);
+		await expect(menu).toBeHidden();
+	});
+}
