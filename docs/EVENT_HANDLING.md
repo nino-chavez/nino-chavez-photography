@@ -340,7 +340,7 @@ function handleKeyDown(event: KeyboardEvent) {
 
 - [MDN: Event.stopPropagation()](https://developer.mozilla.org/en-US/docs/Web/API/Event/stopPropagation)
 - [MDN: Event.preventDefault()](https://developer.mozilla.org/en-US/docs/Web/API/Event/preventDefault)
-- [Svelte 5 Event Handlers](https://svelte-5-preview.vercel.app/docs/event-handlers)
+- [Svelte 5 Event Handlers](https://svelte.dev/docs/svelte/basic-markup#Events)
 - [WCAG 2.1: Keyboard Accessible](https://www.w3.org/WAI/WCAG21/Understanding/keyboard.html)
 
 ## Version History

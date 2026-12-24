@@ -227,25 +227,9 @@ export const load: LayoutServerLoad = async () => {
 
 ## Gallery-Specific Patterns
 
-### Motion Tokens
+### Motion
 
-Use centralized MOTION tokens (`src/lib/motion-tokens.ts`):
-
-```svelte
-<script>
-  import { Motion } from 'svelte-motion';
-  import { MOTION } from '$lib/motion-tokens';
-</script>
-
-<Motion
-  let:motion
-  initial={{ opacity: 0, scale: 0.95 }}
-  animate={{ opacity: 1, scale: 1 }}
-  transition={MOTION.spring.gentle}
->
-  <div use:motion>Content</div>
-</Motion>
-```
+Animations are CSS. The keyframes and `animate-*` utilities are in `src/app.css`; reuse one before adding another. [DESIGN.md](../DESIGN.md) sets durations, easing and the rule that `prefers-reduced-motion` always wins. There is no animation library: `svelte-motion` and `src/lib/motion-tokens.ts` were removed in March 2026 for performance.
 
 ### Class-Based Stores with Runes
 

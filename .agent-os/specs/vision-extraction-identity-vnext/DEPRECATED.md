@@ -31,7 +31,7 @@ indefinitely — each item has a near removal trigger, not "someday."
 | ~~7~~ | ~~Dual migration dirs: `database/migrations/` vs `supabase/migrations/`~~ | repo | `supabase/migrations/` is canonical (CLI-applied, in sync with remote) | ✅ **H2 DONE** — `supabase/migrations/` declared canonical (README banner); rebuild-era dupes removed from `database/migrations/` (now a frozen legacy archive). Sole residual: #9's dead def (below). | — |
 | ~~8~~ | ~~`exec_sql` + its 8 callers~~ | `src/lib/supabase/server.ts` | typed aggregation RPCs (contract §7) | ✅ **callers DONE** — 0 real callers in `src` (remaining mentions are comments documenting the anon-safe GROUP BY replacements). `DROP FUNCTION` **deferred/optional**: SELECT-only + service-role-only (anon revoked) + useful for diagnostics → kept, not urgent. | — |
 | ~~9~~ | ~~`find_photos_by_jersey` legacy INT def~~ | `database/migrations/add-enhanced-metadata-fields.sql` | Slice 2 jersey RPC (`supabase/migrations/20260609000001` + `…010000`, LIVE) | ✅ **RESOLVED** — RPC shipped; the legacy def's whole host file (it created the now-dropped #4 agentic-extras columns too) sits in `database/migrations/`, which H2's `README.md` banner declares a **frozen legacy archive** → already archived by location. No file surgery: renaming for filename-clarity would break a stale `scripts/apply-enhanced-migration.ts` + audit/spec references for marginal gain. | — |
-| 10 | Two-bucket enrich prompt + enrich→EXIF-keyword→sync round-trip | `enrichment-prompts.ts`, `enrich-local-photos.ts`, `sync-local-to-supabase.ts` | unified structured ingest (contract §5) writing directly to DB | **Ingest-pipeline slice** | MEDIUM |
+| ~~10~~ | ~~enrich→EXIF-keyword→sync round-trip~~ | — | `scripts/ingest-album.ts` (`npm run ingest:album`), writing directly to DB | ✅ **DONE** (2026-06-11, `517c2363`): both legacy scripts and their orchestrators deleted. `BUCKET1_PROMPT` in `enrichment-prompts.ts` remains; see #2. | — |
 
 ## Convergence sequence (prod-safe order)
 
@@ -46,16 +46,15 @@ indefinitely — each item has a near removal trigger, not "someday."
 - ✅ **`ai_confidence` DROPPED** (20260609020000): genuinely inert; H1 loop closed.
 - **Remaining drops — each has a LIVE tendril, so they are a dedicated migration, not leaf drops:**
   - ✅ **6 vanity columns DROPPED** (20260609030000): `match_photos` recreated without the 4 vanity output cols (all 3 callers use only `image_key`; re-granted to anon + verified anon-callable), `normalize_composition` dropped, then the 6 cols dropped.
-  - **`players`**: still WRITTEN by the new-album sync pipeline — **gated on the #10 ingest rebuild** (switch sync to write sightings, not players).
+  - **`players`**: no longer written. Ingest writes `photo_jersey_sightings` instead (#10, done 2026-06-11). The column drop is what remains.
   - **`sport_type`**: ⚠️ **RECOMMEND KEEP.** It's a trigger-enforced CORRECT mirror of `albums.sport`, not harmful cruft. Dropping it cascades into 6 live objects (`albums_summary`, `timeline_month_sports`, `find_photos_by_jersey`, `find_similar_photos`, `match_photos`, the trigger) + needs a `photos_read` seam-flip redeploy — high cost/risk for a column that's already correct. The seam exists if we ever want it, but the pragmatic call is to keep it as a documented denormalization.
   - **`jersey_number`**: still in live `PHOTO_COLUMNS` (used) — keep.
   - **`exec_sql` function**: now zero callers (#8) → droppable, but it's SELECT-only + service-role-only (secured) and useful for diagnostics — optional, not urgent.
 - ✅ **Slice 2 RPC shipped**: relational jersey-finding is live (`find_photos_by_jersey` text-sig, `20260609000001` + `…010000`). #5's `players[]`/`jersey_number` drop is the only Slice-2 leftover — gated on #10 (sync still writes `players`).
 
-### Remaining work (as of 2026-06-09 — everything else above is DONE or a deliberate KEEP)
-- **#10 unified ingest** — the one substantial item left. Legacy `enrich-local-photos.ts` + `sync-local-to-supabase.ts` (two-bucket prompt → EXIF round-trip) are still present; scoped in `INGEST-REBUILD-10.md` (slice 1 `extraction_version` done), not built. Operator-in-the-loop (needs local photos to verify).
-- **#5 `players[]` / `jersey_number` drop** — gated on #10 (sync still writes `players`).
-- **#2 full prompt replacement** — two-bucket → structured extraction; rides with #10. (The dangerous bias is already removed.)
+### Remaining work (as of 2026-12-24; everything else above is DONE or a deliberate KEEP)
+- **#5 `players[]` drop**: #10 no longer blocks it. Confirm that no deployed code or database function reads the column, then follow the migration safety rule at the top. (`jersey_number` is a deliberate KEEP, below.)
+- **#2 full prompt replacement** — two-bucket → structured extraction; still open after #10. (The dangerous bias is already removed.)
 
 **Deliberate KEEPs (not incomplete):** #1 `sport_type` mirror + trigger, `jersey_number`, the `exec_sql` function.
 

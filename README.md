@@ -33,8 +33,7 @@ src/
 │   ├── components/     # UI: filters/, gallery/, layout/, ui/
 │   ├── stores/         # Svelte 5 class-based stores (runes)
 │   ├── supabase/       # server load (anon, RLS-gated) + browser client (anon) + service_role admin factory
-│   ├── server/         # edge helpers, incl. OG card rendering
-│   └── motion-tokens.ts
+│   └── server/         # edge helpers, incl. OG card rendering
 ├── routes/             # albums/ collections/ explore/ favorites/ photo/[id]/ timeline/
 └── types/
 cloudflare-worker/             # album-zip (ZIP downloads), analytics-intelligence, analytics-relay
