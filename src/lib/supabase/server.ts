@@ -21,6 +21,7 @@ import { searchDescribedPhotos } from '$lib/search/described-search';
 import { nameMatchBranches } from '$lib/search/name-match';
 import { describePlan, EMPTY_PLAN, planQuery, type QueryPlan } from '$lib/search/query-planner';
 import { isSport } from '$lib/ai/taxonomy';
+import { formatCategory, formatPlayType } from '$lib/utils/format-metadata';
 export { PHOTO_COLUMNS, PHOTO_DETAIL_COLUMNS, photoSelect } from '$lib/supabase/columns';
 import { PHOTO_COLUMNS, PHOTOS_READ } from '$lib/supabase/columns';
 import { createSupabaseAdminClient } from '$lib/supabase/server-ssr';
@@ -623,38 +624,106 @@ export async function fetchPhotosByAlbumName(
   return { photos: (data || []).map(transformPhotoRow), totalCount: count || 0 };
 }
 
+/** What a jersey lookup is narrowed to: the page's filters, plus the uniform color a search names. */
+type JerseyScope = Pick<PhotoFilterState, 'sportType' | 'albumKey' | 'albumKeys' | 'photoCategory' | 'playTypes'> & { teamColor?: string };
+
+/** Photo ids per lookup. They travel in the URL, which has a length limit. */
+const PHOTO_ID_CHUNK = 200;
+
+/** The ids among `photoIds` whose category and play tags match. Throws when they cannot be read. */
+async function idsWithTags(photoIds: string[], scope: JerseyScope): Promise<Set<string>> {
+  const chunks = Array.from({ length: Math.ceil(photoIds.length / PHOTO_ID_CHUNK) }, (_, i) =>
+    photoIds.slice(i * PHOTO_ID_CHUNK, (i + 1) * PHOTO_ID_CHUNK)
+  );
+  const found = await Promise.all(chunks.map(async (ids) => {
+    let query = supabaseServer.from(PHOTOS_READ).select('photo_id').in('photo_id', ids).not('sharpness', 'is', null);
+    if (scope.photoCategory) query = query.eq('photo_category', scope.photoCategory);
+    if (scope.playTypes?.length) query = query.in('play_type', scope.playTypes);
+    const { data, error } = await query;
+    if (error) throw error;
+    return data.map((row) => row.photo_id as string);
+  }));
+  return new Set(found.flat());
+}
+
+/**
+ * Jersey search (SERVER-SIDE): page + total in one shot.
+ *
+ * `photo_jersey_sightings` is admin-only (RLS), so the numbers are read through
+ * find_photos_by_jersey, which is SECURITY DEFINER, excludes unlisted albums and quality-ranks. It
+ * filters by album, sport and color, and returns no count, no category and no play. So the full
+ * deduped set is fetched once (one row per photo, all small fields), the remaining filters are
+ * applied to it here, and only then is it counted and sliced. Jersey result sets are bounded
+ * (~1.5k for the most-photographed numbers), so this stays cheap.
+ */
+export async function searchByJersey(
+  jersey: string,
+  scope: JerseyScope,
+  { limit, offset }: { limit: number; offset: number }
+): Promise<{ photos: Photo[]; totalCount: number }> {
+  // PostgREST caps each response at 1000 rows regardless of p_limit, so page in 1000-chunks to get
+  // the true total: 1-2 calls.
+  const PAGE = 1000;
+  let all: Photo[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const chunk = await findPhotosByJersey(jersey, { sport: scope.sportType, albumKey: scope.albumKey, teamColor: scope.teamColor, limit: PAGE, offset: from });
+    all.push(...chunk);
+    if (chunk.length < PAGE) break;
+  }
+  if (scope.albumKeys) {
+    const albums = new Set(scope.albumKeys);
+    all = all.filter((photo) => photo.album_key !== undefined && albums.has(photo.album_key));
+  }
+  if (all.length > 0 && (scope.photoCategory || scope.playTypes?.length)) {
+    const tagged = await idsWithTags(all.map((photo) => photo.id), scope);
+    all = all.filter((photo) => tagged.has(photo.id));
+  }
+  return { photos: all.slice(offset, offset + limit), totalCount: all.length };
+}
+
+/** A jersey lookup in the visitor's words: "Jersey #12 in blue · volleyball · Dig". */
+export function describeJerseySearch(jersey: string, scope: JerseyScope): string {
+  return [
+    `Jersey #${jersey}${scope.teamColor ? ` in ${scope.teamColor}` : ''}`,
+    scope.sportType,
+    ...(scope.playTypes ?? []).map((play) => formatPlayType(play ?? undefined)),
+    scope.photoCategory && formatCategory(scope.photoCategory),
+  ].filter(Boolean).join(' · ');
+}
+
+/**
+ * A jersey number typed into the search box. The page's filters always hold. The other words typed
+ * beside the number (a color, a play, a category) narrow it too, but a sighting may name the color
+ * differently and many photos carry no play tag. So when they match nothing, the answer is the
+ * number without them, and it says so, rather than an empty page. Null when the number itself is
+ * not found.
+ */
+async function searchTypedJersey(
+  jersey: string,
+  asked: JerseyScope,
+  pageFilters: Partial<PhotoFilterState>,
+  paging: { limit: number; offset: number }
+): Promise<SearchResult | null> {
+  const withoutTags: JerseyScope = { ...asked, photoCategory: pageFilters.photoCategory, playTypes: pageFilters.playTypes };
+  const attempts = [asked, { ...asked, teamColor: undefined }, withoutTags, { ...withoutTags, teamColor: undefined }];
+  const seen = new Set<string>();
+  for (const scope of attempts) {
+    const description = describeJerseySearch(jersey, scope);
+    if (seen.has(description)) continue;
+    seen.add(description);
+    const found = await searchByJersey(jersey, scope, paging);
+    if (found.totalCount === 0) continue;
+    const leftOut = seen.size === 1 ? undefined : `No photos match ${describeJerseySearch(jersey, asked)}. Showing ${description}.`;
+    return { ...found, searchMode: 'structured', parsedDescription: description, leftOut };
+  }
+  return null;
+}
+
 /**
  * Resolve a division/level facet to the set of album_keys carrying it (SERVER-SIDE).
  * The columns live on `albums`; explore filters photos by the resulting key set. Returns [] when
  * no album matches (caller turns that into a no-results query, not an unfiltered one).
  */
-/**
- * Jersey search (SERVER-SIDE): page + total in one shot, entirely through find_photos_by_jersey.
- *
- * `photo_jersey_sightings` is admin-only (RLS) — a direct SELECT for the count returns nothing under
- * the gallery's read role. The RPC is SECURITY DEFINER (its whole reason to exist) and is the only
- * reliable path; it also excludes unlisted albums and quality-ranks. It returns no count, so we fetch
- * the full deduped set once (one row per photo, all small fields) and slice the page in JS — accurate
- * count + page from a single call. Jersey result sets are bounded (~1.5k for the most-photographed
- * numbers), so this stays cheap.
- */
-export async function searchByJersey(
-  jersey: string,
-  opts: { sport?: string; albumKey?: string; teamColor?: string; limit?: number; offset?: number } = {}
-): Promise<{ photos: Photo[]; totalCount: number }> {
-  const { sport, albumKey, teamColor, limit = 24, offset = 0 } = opts;
-  // PostgREST caps each response at 1000 rows regardless of p_limit, so page in 1000-chunks to get
-  // the true total. Jersey sets are bounded (~1.5k for the most-photographed numbers) → 1-2 calls.
-  const PAGE = 1000;
-  const all: Photo[] = [];
-  for (let o = 0; ; o += PAGE) {
-    const chunk = await findPhotosByJersey(jersey, { sport, albumKey, teamColor, limit: PAGE, offset: o });
-    all.push(...chunk);
-    if (chunk.length < PAGE) break;
-  }
-  return { photos: all.slice(offset, offset + limit), totalCount: all.length };
-}
-
 export async function getAlbumKeysByFacet(facet: { division?: string; level?: string }): Promise<string[]> {
   if (!facet.division && !facet.level) return [];
   let q = supabaseServer.from('albums').select('album_key');
@@ -1479,7 +1548,7 @@ export async function findSimilarPhotos(photoId: string, limit: number = 24): Pr
  * number is non-PII). The RPC returns cf_image_id + display fields, quality-ranked, one row per
  * photo — map straight to Photo.
  */
-export async function findPhotosByJersey(
+async function findPhotosByJersey(
   jersey: string,
   opts: { albumKey?: string; sport?: string; teamColor?: string; limit?: number; offset?: number } = {}
 ): Promise<Photo[]> {
@@ -1492,10 +1561,7 @@ export async function findPhotosByJersey(
     p_limit: limit,
     p_offset: offset
   });
-  if (error) {
-    console.error('[findPhotosByJersey] RPC error:', error.message);
-    return [];
-  }
+  if (error) throw error;
   return (matches ?? []).map((m: any) => transformPhotoRow(m));
 }
 
@@ -1508,6 +1574,8 @@ export interface SearchResult {
   totalCount: number;
   searchMode: 'structured' | 'semantic';
   parsedDescription: string;
+  /** Set when some of the typed words matched nothing and were left out. The visitor is told. */
+  leftOut?: string;
 }
 
 /**
@@ -1584,26 +1652,10 @@ async function tryPlannerSearch(
   const dateFrom = plan.date_from || undefined;
   const dateTo = plan.date_to ? `${plan.date_to}T23:59:59` : undefined; // inclusive end-of-day
 
-  // A jersey number is a find-my-photos lookup, answered by the sightings index, not by
-  // similarity: "#12 in blue" = sightings of #12 whose normalized color is blue. The planner
-  // extracted jersey_number before this but nothing read it, so "#12 in blue" ranked any blue
-  // jersey by image similarity and the top result was a #16. If the color narrows to nothing
-  // (the query or a sighting may name the color differently), answer with #12 in any color and
-  // say so rather than returning an empty page.
+  // A jersey number is a find-my-photos lookup, answered by the sightings index, not by similarity.
   if (plan.jersey_number) {
-    const base = { sport: f.sportType, albumKey: f.albumKey, limit, offset };
-    const sportBit = f.sportType ? ` · ${f.sportType}` : '';
-    if (plan.team_color) {
-      const colored = await searchByJersey(plan.jersey_number, { ...base, teamColor: plan.team_color });
-      if (colored.totalCount > 0) {
-        return { ...colored, searchMode: 'structured', parsedDescription: `Jersey #${plan.jersey_number} in ${plan.team_color}${sportBit}` };
-      }
-    }
-    const any = await searchByJersey(plan.jersey_number, base);
-    if (any.totalCount > 0) {
-      const note = plan.team_color ? ` (no #${plan.jersey_number} in ${plan.team_color} found; showing every color)` : '';
-      return { ...any, searchMode: 'structured', parsedDescription: `Jersey #${plan.jersey_number}${sportBit}${note}` };
-    }
+    const found = await searchTypedJersey(plan.jersey_number, { ...f, teamColor: plan.team_color ?? undefined }, existingFilters, { limit, offset });
+    if (found) return found;
   }
 
   // Something visual to rank by: facts filter, the planner's play and category guesses rank.
@@ -1658,19 +1710,11 @@ export async function searchPhotos(
   const hasMatchedFilters = Object.keys(parsed.matchedFilters).length > 0;
   const hasUnmatchedTerms = parsed.unmatchedTerms.length > 0;
 
-  // Jersey lookup ("#12") → the find_photos_by_jersey RPC over photo_jersey_sightings (every detected
-  // jersey, multi-player — ~10x the sparse photo_metadata.jersey_number column; RPC excludes unlisted
-  // and is quality-ranked). Count comes from countPhotosByJersey (same privacy gate). The RPC does the
-  // photo_id↔sightings join server-side, avoiding the IN-list URL-length cap of a client-side join.
+  // Jersey lookup ("#12", "#12 dig"): every sighting of the number, not the sparse
+  // photo_metadata.jersey_number column.
   if (mergedFilters.jerseyNumber !== undefined && !hasUnmatchedTerms) {
-    const jersey = String(mergedFilters.jerseyNumber);
-    const { photos, totalCount } = await searchByJersey(jersey, {
-      sport: mergedFilters.sportType, albumKey: mergedFilters.albumKey, limit, offset,
-    });
-    if (photos.length > 0 || totalCount > 0) {
-      const sportBit = mergedFilters.sportType ? ` · ${mergedFilters.sportType}` : '';
-      return { photos, totalCount, searchMode: 'structured', parsedDescription: `Jersey #${jersey}${sportBit}` };
-    }
+    const found = await searchTypedJersey(String(mergedFilters.jerseyNumber), mergedFilters, existingFilters, { limit, offset });
+    if (found) return found;
   }
 
   // Event/team/name lookup (find-my-photos primary): unmatched free-text terms are almost

@@ -11,6 +11,8 @@
  * - Provides human-readable descriptions
  */
 
+import { formatPlayType } from '$lib/utils/format-metadata';
+
 export interface FilterState {
 	sport?: string | null;
 	category?: string | null;
@@ -31,16 +33,7 @@ const MAX_HISTORY = 10;
 const LABELS = {
 	sport: (v: string) => v.charAt(0).toUpperCase() + v.slice(1),
 	category: (v: string) => v.charAt(0).toUpperCase() + v.slice(1),
-	playType: (v: string) => {
-		const map: Record<string, string> = {
-			attack: 'Attack',
-			block: 'Block',
-			dig: 'Dig',
-			set: 'Set',
-			serve: 'Serve',
-		};
-		return map[v] || v;
-	},
+	playType: formatPlayType,
 };
 
 class FilterHistoryStore {

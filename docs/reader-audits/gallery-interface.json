@@ -1,13 +1,15 @@
 {
   "version": 1,
   "surface": "gallery interface",
-  "reviewedAt": "2026-12-15T15:32:43.591Z",
+  "reviewedAt": "2026-12-24T21:45:08.855Z",
   "reviewedBy": "Claude (agent)",
-  "method": "Chat search change only; no component or layout edit. Served a local production build reading the production database and asked /api/chat 26 questions in three rounds, reading every reply and the sport and play of every photo returned. The first round showed the new tool wording sending 'diving save near the sideline' back to soccer, so the wording changed; the final build answered that question with 12 volleyball digs, and 'dramatic lighting' with photos of several sports. Sampled the model's search arguments 6 times for each of 16 questions on the final wording; all 6 agreed each time. Then asked two questions in the chat panel and looked at captures at 1024x768 and 375x812: the reply, the '12 photos' line and the photo grid agree. Not covered: opening a result from the chat, keyboard or screen-reader use, real devices, and every screen outside the chat panel.",
-  "sourceDigest": "sha256:2c00658a926bff8ce7d4d804138c8cadd780c1ce830dc701d2a23918e28c2b9a",
+  "method": "Served a local production build reading the production gallery. Walked a shared photo page, the album photo viewer and the gallery search in headless Chrome at 390x844, 390x664, 844x390 and 1440x900, and looked at captures at 390x844 and 1440x900. Every download size was on screen and clickable, Escape closed the sizes before the viewer, and the event link opened the album. The share sheet was a stand-in: success, closing it, an expired tap and no support were each exercised. Checked number searches alone, with a play and with a category, the line shown when a play finds nothing, and the Attack filter. Not covered: a real iPhone or Android share sheet, Safari, screen readers, and every other screen.",
+  "sourceDigest": "sha256:a49f4598525ebbbeb34519608411a8e15d9aac4cd271090ccab3fe106c857467",
   "sourceFiles": 205,
   "scope": [
-    "Shot Bot chat panel",
-    "/api/chat replies"
+    "photo page",
+    "download sizes in the photo page and viewer",
+    "gallery search and filters",
+    "analytics Data page load time"
   ]
 }

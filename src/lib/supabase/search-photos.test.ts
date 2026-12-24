@@ -19,6 +19,8 @@ interface FakePhoto {
 	album_name: string;
 	visible_text_flat: string;
 	sharpness: number | null;
+	/** The numbers and shirt colors seen in the photo. */
+	jerseys: Array<{ number: string; color: string }>;
 }
 
 const photo = (photo_id: string, over: Partial<FakePhoto> = {}): FakePhoto => ({
@@ -31,6 +33,7 @@ const photo = (photo_id: string, over: Partial<FakePhoto> = {}): FakePhoto => ({
 	album_name: 'Open Gym',
 	visible_text_flat: '',
 	sharpness: 8,
+	jerseys: [],
 	...over
 });
 const many = (n: number, prefix: string, over: Partial<FakePhoto> = {}) =>
@@ -61,6 +64,17 @@ function matchPhotos(args: Record<string, unknown>) {
 		.sort((a, b) => Number(text.includes(b.sport_type)) - Number(text.includes(a.sport_type)))
 		.slice(0, args.match_count as number)
 		.map((p) => ({ photo_id: p.photo_id, similarity: 0.4 }));
+}
+
+/** The sightings function: it knows number, album, sport and color, and says nothing of play or category. */
+function findByJersey(args: Record<string, unknown>) {
+	return gallery
+		.filter((p) => p.sharpness !== null && p.album_key !== 'private')
+		.filter((p) => p.jerseys.some((j) => j.number === args.p_jersey && (!args.p_team_color || j.color === args.p_team_color)))
+		.filter((p) => !args.p_sport || p.sport_type === args.p_sport)
+		.filter((p) => !args.p_album_key || p.album_key === args.p_album_key)
+		.slice(args.p_offset as number, (args.p_offset as number) + (args.p_limit as number))
+		.map(({ photo_id, album_key, album_name, sport_type }) => ({ photo_id, album_key, album_name, sport_type }));
 }
 
 /** Rows of photo_metadata for a PostgREST query string. Understands only the filters used here. */
@@ -99,6 +113,7 @@ async function fakeNetwork(input: RequestInfo | URL, init?: RequestInit): Promis
 	assert.equal(hostname, 'gallery.test', `unexpected request to ${request.url}`);
 	const path = pathname.replace('/rest/v1/', '');
 	if (path === 'rpc/match_photos_hybrid') return Response.json(matchPhotos(body));
+	if (path === 'rpc/find_photos_by_jersey') return Response.json(findByJersey(body));
 	if (path === 'album_settings') return Response.json([{ album_key: 'private' }]);
 	if (path === 'team_aliases') return Response.json([]);
 	assert.equal(path, 'photo_metadata');
@@ -111,6 +126,7 @@ async function fakeNetwork(input: RequestInfo | URL, init?: RequestInit): Promis
 
 let vite: ViteDevServer;
 let searchPhotos: typeof ServerModule.searchPhotos;
+let searchByJersey: typeof ServerModule.searchByJersey;
 const realFetch = globalThis.fetch;
 
 before(async () => {
@@ -119,7 +135,7 @@ before(async () => {
 	process.env.OPENROUTER_API_KEY = 'test';
 	globalThis.fetch = fakeNetwork;
 	vite = await createServer({ server: { middlewareMode: true, ws: false }, logLevel: 'error' });
-	({ searchPhotos } = (await vite.ssrLoadModule('/src/lib/supabase/server.ts')) as typeof ServerModule);
+	({ searchPhotos, searchByJersey } = (await vite.ssrLoadModule('/src/lib/supabase/server.ts')) as typeof ServerModule);
 });
 after(async () => {
 	globalThis.fetch = realFetch;
@@ -258,4 +274,57 @@ test('photos in unlisted albums and unprocessed photos never appear or count', a
 	}
 	plan = null;
 	assert.deepEqual((await search('secret banquet')).ids, []);
+});
+
+const twelve = [{ number: '12', color: 'blue' }];
+/** 450 photos of #12, so the tag lookup takes several requests; every 50th is a dig. */
+const numberTwelve = () => [
+	...Array.from({ length: 450 }, (_, i) =>
+		photo(`n${String(i).padStart(3, '0')}`, { jerseys: twelve, play_type: i % 50 === 0 ? 'dig' : 'spike', album_key: i < 100 ? 'finals' : 'open' })
+	),
+	photo('cheer', { jerseys: twelve, photo_category: 'celebration' }),
+	photo('other-dig', { jerseys: [{ number: '7', color: 'red' }], play_type: 'dig' })
+];
+const digs = ['n000', 'n050', 'n100', 'n150', 'n200', 'n250', 'n300', 'n350', 'n400'];
+
+// On 2026-12-24 "number 12" with dig, with celebration and alone all returned the same 1,063 photos.
+test('a play or a celebration typed beside a number narrows it, with the planner up or down', async () => {
+	gallery = numberTwelve();
+	for (const planned of [false, true]) {
+		plan = planned ? { jersey_number: '12', play_type: 'dig' } : null;
+		const dig = await search('number 12 dig');
+		assert.deepEqual([dig.ids, dig.totalCount, dig.parsedDescription], [digs, 9, 'Jersey #12 · Dig']);
+		plan = planned ? { jersey_number: '12', photo_category: 'celebration' } : null;
+		assert.deepEqual((await search('number 12 celebration')).ids, ['cheer']);
+	}
+	plan = null;
+	const all = await search('number 12');
+	assert.deepEqual([all.totalCount, all.leftOut], [451, undefined]);
+	assert.equal((await search('number 12 spike')).parsedDescription, 'Jersey #12 · Attack');
+});
+
+test('the filters set on the page narrow a number and are never dropped', async () => {
+	gallery = numberTwelve();
+	const page = { limit: 4, offset: 4 };
+	const second = await searchByJersey('12', { playTypes: ['dig'] }, page);
+	assert.deepEqual([second.photos.map((p) => p.id), second.totalCount], [digs.slice(4, 8), 9]);
+	assert.equal((await searchByJersey('12', { playTypes: ['dig'], albumKeys: ['finals'] }, page)).totalCount, 2);
+	assert.equal((await searchByJersey('12', { albumKeys: [] }, page)).totalCount, 0);
+	assert.equal((await search('number 12 dig', { photoCategory: 'portrait' })).totalCount, 0);
+});
+
+test('when the typed play or color finds nothing, the number is shown without it and says so', async () => {
+	gallery = numberTwelve();
+	const noServe = await search('number 12 serve');
+	assert.equal(noServe.totalCount, 451);
+	assert.equal(noServe.leftOut, 'No photos match Jersey #12 · Serve. Showing Jersey #12.');
+	plan = { jersey_number: '12', team_color: 'green', play_type: 'dig' };
+	const noGreen = await search('#12 in green digging');
+	assert.deepEqual([noGreen.totalCount, noGreen.leftOut], [9, 'No photos match Jersey #12 in green · Dig. Showing Jersey #12 · Dig.']);
+});
+
+test('the words for a hit find the photos tagged spike', async () => {
+	gallery = [photo('hit', { play_type: 'spike' }), photo('dig', { play_type: 'dig' })];
+	for (const word of ['spike', 'attack', 'hitting']) assert.deepEqual((await search(word)).ids, ['hit'], word);
+	assert.deepEqual(embedded, []);
 });

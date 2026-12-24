@@ -12,6 +12,8 @@
  * - Privacy-friendly (local storage only)
  */
 
+import { formatPlayType } from '$lib/utils/format-metadata';
+
 export interface FilterUsageStats {
 	// Individual filter counts
 	sports: Record<string, number>;
@@ -189,9 +191,9 @@ class FilterAnalyticsStore {
 		const labelMaps: Record<string, Record<string, string>> = {
 			sport: { volleyball: 'Volleyball', basketball: 'Basketball' },
 			category: { action: 'Action', celebration: 'Celebration', candid: 'Candid' },
-			playType: { attack: 'Attack', block: 'Block', dig: 'Dig', set: 'Set', serve: 'Serve' },
 		};
 
+		if (type === 'playType') return formatPlayType(value);
 		const map = labelMaps[type];
 		return map && map[value] ? map[value] : value;
 	}

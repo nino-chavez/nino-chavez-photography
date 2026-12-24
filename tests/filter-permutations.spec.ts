@@ -23,7 +23,7 @@ const FILTERS = {
 	time_of_day: ['golden_hour', 'midday', 'evening'],
 	intensity: ['low', 'medium', 'high', 'peak'],
 	composition: ['rule_of_thirds', 'centered', 'leading_lines'],
-	play_type: ['attack', 'block', 'dig', 'set', 'serve'],
+	play_type: ['spike', 'block', 'dig', 'set', 'serve'],
 };
 
 // Helper to build URL with filters
@@ -215,7 +215,7 @@ test.describe('Filter Permutation Tests', () => {
 			{
 				category: 'action',
 				intensity: 'peak',
-				play_type: 'attack',
+				play_type: 'spike',
 				lighting: 'dramatic',
 			},
 		];
@@ -241,7 +241,7 @@ test.describe('Filter Permutation Tests', () => {
 			await page.goto(
 				buildFilterUrl({
 					sport: 'portrait',
-					play_type: 'attack', // Portraits don't have play types
+					play_type: 'spike', // Portraits don't have play types
 				})
 			);
 
@@ -347,7 +347,7 @@ test.describe('Filter Permutation Tests', () => {
 			await page.goto(
 				buildFilterUrl({
 					sport: 'portrait',
-					play_type: 'attack', // Incompatible - portraits don't have play types
+					play_type: 'spike', // Incompatible - portraits don't have play types
 				})
 			);
 

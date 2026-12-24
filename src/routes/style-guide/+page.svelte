@@ -32,7 +32,7 @@
 				exposure_accuracy: 9.0,
 				composition_score: 9.5,
 				emotional_impact: 9.0,
-				play_type: 'attack',
+				play_type: 'spike',
 				sport_type: 'volleyball',
 				photo_category: 'action',
 				ai_provider: 'claude',

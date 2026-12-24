@@ -4,9 +4,8 @@ const ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-
 
 const SORTS = ['quality', 'newest', 'oldest'] as const;
 
-export function optionalKnownFilter(value: string | null, allowed: readonly string[]): string | undefined {
-	if (value === null || value === '') return undefined;
-	return allowed.includes(value) ? value : undefined;
+export function optionalKnownFilter<T extends string>(value: string | null, allowed: readonly T[]): T | undefined {
+	return allowed.find((known) => known === value);
 }
 
 export function validSearchCorrelationId(value: string | null): string | null {

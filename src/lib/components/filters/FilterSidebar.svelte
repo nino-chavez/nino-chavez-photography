@@ -35,7 +35,8 @@
 	const radioGroupId = $props.id();
 	import { ChevronDown, X, Trophy, Award, Zap, Activity, Sparkles, Check } from 'lucide-svelte';
 	import Typography from '$lib/components/ui/Typography.svelte';
-	import { formatCategory, formatSport } from '$lib/utils/format-metadata';
+	import { formatCategory, formatPlayType, formatSport } from '$lib/utils/format-metadata';
+	import { PLAY_TYPES_BY_SPORT } from '$lib/ai/taxonomy';
 	import type { FilterCounts } from '$lib/supabase/server';
 
 	interface Sport {
@@ -99,14 +100,8 @@
 		level: false
 	});
 
-	// Label mappings for user-friendly display
-	const playTypeLabels: Record<string, string> = {
-		attack: 'Attack',
-		block: 'Block',
-		dig: 'Dig',
-		set: 'Set',
-		serve: 'Serve',
-	};
+	// The gallery is volleyball: offer the play tags its photos can carry.
+	const playTypes = PLAY_TYPES_BY_SPORT.volleyball;
 	const divisions = [
 		{ value: 'girls', label: 'Girls' }, { value: 'boys', label: 'Boys' },
 		{ value: 'womens', label: "Women's" }, { value: 'mens', label: "Men's" }, { value: 'coed', label: 'Co-ed' }
@@ -378,7 +373,7 @@
 					</label>
 
 					<!-- Individual Play Types -->
-					{#each Object.entries(playTypeLabels) as [key, label] (key)}
+					{#each playTypes as key (key)}
 						{@const count = getPlayTypeCount(key)}
 						{@const isDisabled = count === 0}
 						<label class="flex items-center gap-2 px-2 py-1.5 rounded hover:bg-charcoal-800/50 cursor-pointer transition-colors {isDisabled ? 'opacity-40 cursor-not-allowed' : ''}">
@@ -390,7 +385,7 @@
 								disabled={isDisabled}
 								class="w-4 h-4 text-gold-500 border-charcoal-700 focus:ring-gold-500 focus:ring-offset-charcoal-900"
 							/>
-							<span class="flex-1 text-sm {selectedPlayType === key ? 'text-gold-400 font-medium' : 'text-charcoal-300'}">{label}</span>
+							<span class="flex-1 text-sm {selectedPlayType === key ? 'text-gold-400 font-medium' : 'text-charcoal-300'}">{formatPlayType(key)}</span>
 							<span class="text-xs text-charcoal-400">{count.toLocaleString()}</span>
 						</label>
 					{/each}

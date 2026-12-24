@@ -11,10 +11,11 @@
  * columns are being DROPPED at the schema cutover. Queries mentioning those aesthetics now
  * fall through to the unmatched-terms path and trigger vector semantic search instead.
  *
- * Example: "volleyball spike" → { sportType: 'volleyball', playTypes: ['attack'] }
+ * Example: "volleyball spike" → { sportType: 'volleyball', playTypes: ['spike'] }
  * Example: "powerful athletic moments" → all terms unmatched → triggers vector search
  */
 
+import type { PhotoCategory, PlayTag, Sport } from '$lib/ai/taxonomy';
 import type { PhotoFilterState } from '$types/photo';
 
 export interface ParsedSearchResult {
@@ -40,6 +41,9 @@ interface FilterMapping {
 
 const KEYWORD_MAP: Record<string, FilterMapping> = {};
 
+function addKeywords(filterKey: 'playTypes', value: PlayTag, keywords: string[]): void;
+function addKeywords(filterKey: 'photoCategory', value: PhotoCategory, keywords: string[]): void;
+function addKeywords(filterKey: 'sportType', value: Sport, keywords: string[]): void;
 function addKeywords(filterKey: string, value: string, keywords: string[]) {
 	for (const kw of keywords) {
 		KEYWORD_MAP[kw] = { filterKey, value };
@@ -63,19 +67,18 @@ addKeywords('sportType', 'other', []);
 
 // Categories
 addKeywords('photoCategory', 'action', ['action', 'gameplay', 'playing', 'game']);
-addKeywords('photoCategory', 'celebration', ['celebration', 'celebrating', 'victory', 'cheer']);
+addKeywords('photoCategory', 'celebration', ['celebration', 'celebrate', 'celebrating', 'victory', 'cheer']);
 addKeywords('photoCategory', 'candid', ['candid', 'closeup', 'close-up']);
 addKeywords('photoCategory', 'portrait', ['portrait', 'headshot', 'face']);
 addKeywords('photoCategory', 'warmup', ['warmup', 'warm-up', 'practice', 'training', 'stretching']);
 
 // Play types
-addKeywords('playTypes', 'attack', ['attack', 'attacking', 'spike', 'spiking', 'hit', 'hitting', 'kill', 'smash']);
+addKeywords('playTypes', 'spike', ['attack', 'attacking', 'spike', 'spiking', 'hit', 'hitting', 'kill', 'smash']);
 addKeywords('playTypes', 'block', ['block', 'blocking', 'blocker', 'stuff']);
 addKeywords('playTypes', 'dig', ['dig', 'digging', 'defense', 'defensive', 'libero', 'pancake']);
 addKeywords('playTypes', 'set', ['set', 'setting', 'setter', 'assist']);
 addKeywords('playTypes', 'serve', ['serve', 'serving', 'server', 'service', 'ace']);
-addKeywords('playTypes', 'celebration', ['celebrate']);
-addKeywords('playTypes', 'transition', ['transition']);
+addKeywords('playTypes', 'pass', ['pass', 'passing', 'passer']);
 
 // REMOVED: vanity CATEGORICAL keyword mappings (action intensity, lighting, color temperature,
 // time of day, composition, emotions) — those columns are being DROPPED at the schema cutover.
@@ -183,7 +186,7 @@ function applyFilter(filters: Partial<PhotoFilterState>, key: string, value: str
 			break;
 		case 'playTypes':
 			if (!filters.playTypes) filters.playTypes = [];
-			if (!filters.playTypes.includes(value as any)) filters.playTypes.push(value as any);
+			if (!filters.playTypes.includes(value as PlayTag)) filters.playTypes.push(value as PlayTag);
 			break;
 	}
 }

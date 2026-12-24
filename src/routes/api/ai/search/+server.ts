@@ -50,7 +50,7 @@ export const GET: RequestHandler = async ({ url }) => {
 		// in the thousands while serving only ever the first page — an agent could see
 		// results 1-20 of 15,330 and had no way to ask for the rest. searchPhotos has
 		// supported offset all along.
-		const { photos, totalCount, searchMode, parsedDescription } = await searchPhotos(
+		const { photos, totalCount, searchMode, parsedDescription, leftOut } = await searchPhotos(
 			query,
 			{},
 			{ limit, offset }
@@ -116,7 +116,7 @@ export const GET: RequestHandler = async ({ url }) => {
 			// 'structured' = the query resolved to a sport/category/play/team/jersey filter.
 			// 'semantic'   = it fell through to embedding similarity.
 			search_mode: searchMode,
-			interpreted_as: parsedDescription,
+			interpreted_as: leftOut ?? parsedDescription,
 			total_results: totalCount,
 			limit,
 			offset,

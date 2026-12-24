@@ -145,7 +145,7 @@ async function analyzeAllCollections() {
 	const { count: aerialCount } = await supabase
 		.from('photo_metadata')
 		.select('photo_id', { count: 'exact', head: true })
-		.in('play_type', ['attack', 'block'])
+		.in('play_type', ['spike', 'block'])
 		.gte('sharpness', 8)
 		.gte('composition_score', 8)
 		.not('sharpness', 'is', null);

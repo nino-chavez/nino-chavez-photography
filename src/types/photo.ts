@@ -5,20 +5,15 @@
  * Migrated from v2 Next.js implementation
  */
 
+import type { PlayTag } from '$lib/ai/taxonomy';
+
 // =============================================================================
 // BUCKET 1: Concrete & Filterable (USER-FACING)
 // These types are exposed as search filters
 // =============================================================================
 
-export type PlayType =
-  | 'attack'
-  | 'block'
-  | 'dig'
-  | 'set'
-  | 'serve'
-  | 'celebration'
-  | 'transition'
-  | null;
+/** A photo's play tag; null means the photo is not of a play. */
+export type PlayType = PlayTag | null;
 
 // =============================================================================
 // REMOVED: vanity CATEGORICAL aesthetic types (cutover prep)
