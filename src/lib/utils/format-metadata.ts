@@ -77,6 +77,19 @@ export function formatCategory(value: string | undefined): string {
 }
 
 /**
+ * The tag for a volleyball hit is `spike`; visitors are shown the sport's own word for it.
+ */
+const PLAY_TYPE_LABELS: Partial<Record<string, string>> = { spike: 'Attack' };
+
+/**
+ * Format play type for display
+ */
+export function formatPlayType(value: string | undefined): string {
+	if (!value) return '';
+	return PLAY_TYPE_LABELS[value.toLowerCase()] ?? titleCase(value);
+}
+
+/**
  * Format any metadata value with fallback to title case
  */
 export function formatMetadataValue(value: string | undefined): string {

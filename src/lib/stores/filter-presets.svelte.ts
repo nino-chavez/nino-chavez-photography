@@ -14,6 +14,8 @@
  * Resolved in FilterPresetsPanel component.
  */
 
+import type { PlayTag } from '$lib/ai/taxonomy';
+
 export interface FilterPreset {
 	id: string;
 	name: string;
@@ -22,7 +24,7 @@ export interface FilterPreset {
 	filters: {
 		sport?: string | null;
 		category?: string | null;
-		playType?: string | null;
+		playType?: PlayTag | null;
 	};
 	isCustom?: boolean;
 	createdAt?: number;
@@ -46,7 +48,7 @@ export const PREDEFINED_PRESETS: FilterPreset[] = [
 		description: 'Attack plays',
 		iconName: 'Flame',
 		filters: {
-			playType: 'attack',
+			playType: 'spike',
 		},
 	},
 	{

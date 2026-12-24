@@ -22,6 +22,7 @@
 	import type { FilterPreset } from '$lib/stores/filter-presets.svelte';
 	import type { PageData } from './$types';
 	import type { Photo } from '$types/photo';
+	import { formatPlayType } from '$lib/utils/format-metadata';
 	import { SIZES_PRESETS } from '$lib/photo-utils';
 	import { cfSrcSet, hasCFImage } from '$lib/utils/cloudflare-images';
 	import { trackAnalyticsEventV2, recordSearchSubmission, searchDuration } from '$lib/analytics/client';
@@ -32,13 +33,6 @@
 	const FilterPresetsPanelPromise = import('$lib/components/filters/FilterPresetsPanel.svelte');
 
 	// Label mappings for user-friendly display
-	const playTypeLabels: Record<string, string> = {
-		attack: 'Attack',
-		block: 'Block',
-		dig: 'Dig',
-		set: 'Set',
-		serve: 'Serve',
-	};
 	const divisionLabels: Record<string, string> = {
 		girls: 'Girls',
 		boys: 'Boys',
@@ -265,6 +259,9 @@
 		url.searchParams.delete('similar_to');
 		goto(url.toString());
 	}
+
+	/** How the search was read, when the visitor could not tell from the results. */
+	const searchFeedback = $derived(data.leftOut ?? (data.searchMode === 'semantic' ? data.parsedDescription : ''));
 
 	function clearAllFilters(event?: MouseEvent) {
 		event?.stopPropagation();
@@ -563,7 +560,7 @@
 
 				{#if data.selectedPlayType}
 					<FilterChip
-						label="Play: {playTypeLabels[data.selectedPlayType] || data.selectedPlayType}"
+						label="Play: {formatPlayType(data.selectedPlayType)}"
 						onRemove={() => handlePlayTypeSelect(null)}
 					/>
 				{/if}
@@ -668,16 +665,11 @@
 	</div>
 
 	<!-- Search Feedback -->
-	{#if data.searchQuery && data.parsedDescription && data.searchMode === 'semantic'}
-		<div class="flex items-center justify-between gap-2 mb-4 px-3 py-2 rounded-lg {data.searchMode === 'semantic' ? 'bg-gold-500/10 border border-gold-500/20' : 'bg-charcoal-900/50 border border-charcoal-800/30'}">
+	{#if data.searchQuery && searchFeedback}
+		<div class="flex items-center justify-between gap-2 mb-4 px-3 py-2 rounded-lg bg-gold-500/10 border border-gold-500/20">
 			<div class="flex items-center gap-2 text-sm">
-				{#if data.searchMode === 'semantic'}
-					<Sparkles class="w-4 h-4 text-gold-400 flex-shrink-0" />
-					<span class="text-charcoal-200">{data.parsedDescription}</span>
-				{:else}
-					<Search class="w-4 h-4 text-charcoal-400 flex-shrink-0" />
-					<span class="text-charcoal-200">Showing <span class="text-white font-medium">{data.totalCount.toLocaleString()}</span> results for: <span class="text-gold-400">{data.parsedDescription}</span></span>
-				{/if}
+				<Sparkles class="w-4 h-4 text-gold-400 flex-shrink-0" />
+				<span class="text-charcoal-200">{searchFeedback}</span>
 			</div>
 			<button
 				onclick={handleClearSearch}

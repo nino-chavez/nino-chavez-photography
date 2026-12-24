@@ -10,7 +10,7 @@
  * because this code runs SERVER-SIDE ONLY
  */
 
-import { fetchPhotos, getPhotoCount, getFilterCounts, findSimilarPhotos, searchPhotos, getAlbumKeysByFacet, searchByJersey } from '$lib/supabase/server';
+import { fetchPhotos, getPhotoCount, getFilterCounts, findSimilarPhotos, searchPhotos, getAlbumKeysByFacet, searchByJersey, describeJerseySearch } from '$lib/supabase/server';
 import { trackCollectionDiagnostic, keepTrackingAlive } from '$lib/analytics/tracker';
 import { resolveAnalyticsContext } from '$lib/analytics/context.server';
 import { EXPLORE_FILTER_VALUES, optionalKnownFilter, validSearchCorrelationId } from '$lib/analytics/search-contract';
@@ -69,7 +69,7 @@ export const load: PageServerLoad = async ({ url, parent, setHeaders, platform, 
   const filterOptions = {
     sportType: sportFilter,
     photoCategory: categoryFilter,
-    playTypes: playTypeFilter ? [playTypeFilter as any] : undefined,
+    playTypes: playTypeFilter ? [playTypeFilter] : undefined,
     jerseyNumber: jerseyFilter,
     albumKeys: facetAlbumKeys,
   };
@@ -113,6 +113,7 @@ export const load: PageServerLoad = async ({ url, parent, setHeaders, platform, 
   let totalCount: number;
   let searchMode: 'structured' | 'semantic' | null = null;
   let parsedDescription = '';
+  let leftOut: string | undefined;
 
   if (similarToPhotoId) {
     // Use vector similarity search if requested
@@ -120,18 +121,17 @@ export const load: PageServerLoad = async ({ url, parent, setHeaders, platform, 
     totalCount = photos.length;
   } else if (useJersey) {
     // Jersey filter → comprehensive sightings (RPC), not the sparse jersey_number column.
-    // Jersey-primary: scoped by sport only (the RPC join can't compose with category/play_type).
 		if (offset === 0) keepTrackingAlive(platform, trackCollectionDiagnostic({ userAgent, type: 'search', status: 'requested', source: 'jersey', trafficContext }));
 		let r;
 		try {
-			r = await searchByJersey(String(jerseyFilter), { sport: sportFilter, limit: pageSize, offset });
+			r = await searchByJersey(String(jerseyFilter), filterOptions, { limit: pageSize, offset });
 		} catch (cause) {
 			if (offset === 0) keepTrackingAlive(platform, trackCollectionDiagnostic({ userAgent, type: 'search', status: 'failed', source: 'jersey', errorCode: diagnosticErrorCode(cause), trafficContext }));
 		return searchFailureResponse();
 		}
     photos = r.photos;
     totalCount = r.totalCount;
-    parsedDescription = `Jersey #${jerseyFilter}${sportFilter ? ` · ${sportFilter}` : ''}`;
+    parsedDescription = describeJerseySearch(String(jerseyFilter), filterOptions);
     searchMode = 'structured';
     if (offset === 0) {
 			keepTrackingAlive(platform, trackCollectionDiagnostic({ userAgent, type: 'search', status: 'accepted', resultCount: totalCount, source: 'jersey', trafficContext }));
@@ -150,6 +150,7 @@ export const load: PageServerLoad = async ({ url, parent, setHeaders, platform, 
     totalCount = result.totalCount;
     searchMode = result.searchMode;
     parsedDescription = result.parsedDescription;
+    leftOut = result.leftOut;
     if (offset === 0) {
 			keepTrackingAlive(platform, trackCollectionDiagnostic({ userAgent, type: 'search', status: 'accepted', resultCount: totalCount, source: searchMode ?? 'search', trafficContext }));
     }
@@ -189,6 +190,7 @@ export const load: PageServerLoad = async ({ url, parent, setHeaders, platform, 
 		searchId,
     searchMode,
 		parsedDescription,
+		leftOut,
 		searchError: null,
     similarToPhotoId,
   };
@@ -201,7 +203,7 @@ export const load: PageServerLoad = async ({ url, parent, setHeaders, platform, 
 			selectedPlayType: playTypeFilter || null, selectedJerseyNumber: jerseyFilter || null,
 			selectedDivision: divisionFilter || null, selectedLevel: levelFilter || null,
 			filterCounts: Promise.resolve(baseFilterCounts), clearedFilters, searchQuery, searchId,
-			searchMode: null, parsedDescription: '', similarToPhotoId,
+			searchMode: null, parsedDescription: '', leftOut: undefined, similarToPhotoId,
 			searchError: { searchId, errorCode: 'search_unavailable' }
 		};
 	}

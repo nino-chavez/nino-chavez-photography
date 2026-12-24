@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildV2ReportProjection, fetchLatestV2Classifications, type V2ArchivedTotal, type V2ReportEvent } from './v2-report-projection.server';
+import { buildV2ReportProjection, fetchRawV2Events, type V2ArchivedTotal, type V2ReportEvent } from './v2-report-projection.server';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { ReportQuery } from './report-contract';
 
@@ -73,8 +73,8 @@ test('a missing coverage bound is never presented as complete or observed zero',
 
 test('a current raw classification changes aggregation while archived classifications stay identifier-free', () => {
 	const current = buildV2ReportProjection([
-		event({ event_id: '20000000-0000-4000-8000-000000000099', classification: 'suspected_automation' }),
-		event({ event_id: '20000000-0000-4000-8000-000000000098', classification: 'unclassified' })
+		event({ classification: 'suspected_automation' }),
+		event({ classification: 'unclassified' })
 	], [archived({ traffic_context: 'known_crawler', event_count: 4 }), archived({ traffic_context: 'unclassified', event_count: 3 })], query, { publicAlbumKeys: ['public-album'] }, bounds);
 
 	assert.equal(current.counts.find((count) => count.event === 'photo_opened')?.count, 4);
@@ -90,24 +90,60 @@ test('classification cannot promote originally excluded collection context into 
 	assert.equal(projection.counts.find((count) => count.event === 'photo_opened')?.count, 0);
 });
 
-test('classification lookup is limited to selected event ids in batches of 100', async () => {
-	const requested: string[][] = [];
+/** A table that answers the calls the reader makes, `cap` rows at a time as PostgREST does. */
+function eventTable(rows: Array<Record<string, unknown>>, failOnPage?: number) {
+	const reads: Array<{ filters: Record<string, unknown>; range: [number, number] | null }> = [];
 	const client = {
 		from() {
-			let ids: string[] = [];
-			const queryBuilder = {
-				select() { return queryBuilder; },
-				in(_field: string, values: string[]) { ids = values; requested.push(values); return queryBuilder; },
-				order() { return queryBuilder; },
-				range() { return queryBuilder; },
-				then(resolve: (value: unknown) => unknown) { return Promise.resolve({ data: ids.slice(0, 1).map((event_id) => ({ event_id, classification: 'audience', classification_version: 1 })), error: null }).then(resolve); }
+			const read: (typeof reads)[number] = { filters: {}, range: null };
+			const bounds = { from: '', before: '' };
+			const builder = {
+				select() { return builder; },
+				gte(_field: string, value: string) { bounds.from = value; return builder; }, lt(_field: string, value: string) { bounds.before = value; return builder; }, order() { return builder; }, limit() { return builder; },
+				in(field: string, values: string[]) { read.filters[field] = values; return builder; },
+				eq(field: string, value: string) { read.filters[field] = value; return builder; },
+				range(from: number, to: number) { read.range = [from, to]; return builder; },
+				then(resolve: (value: unknown) => unknown) {
+					reads.push(read);
+					const found = rows.filter((row) => String(row.occurred_at) >= bounds.from && String(row.occurred_at) < bounds.before && Object.entries(read.filters).every(([field, wanted]) => (Array.isArray(wanted) ? wanted.includes(row[field]) : row[field] === wanted)));
+					if (read.range && read.range[0] / 1000 === failOnPage) return Promise.resolve({ data: null, error: new Error('page lost') }).then(resolve);
+					return Promise.resolve({ data: found.slice(read.range![0], read.range![1] + 1), error: null }).then(resolve);
+				}
 			};
-			return queryBuilder;
+			return builder;
 		}
 	} as unknown as SupabaseClient;
-	const ids = Array.from({ length: 205 }, (_, index) => `event-${index}`);
-	const latest = await fetchLatestV2Classifications(client, ids);
-	assert.deepEqual(requested.map((batch) => batch.length).sort((a, b) => b - a), [100, 100, 5]);
-	assert.equal(latest.size, 3);
-	assert.equal(requested.flat().includes('not-selected'), false);
+	return { client, reads };
+}
+
+const stored = (overrides: Record<string, unknown> = {}) => ({
+	event_name: 'photo_opened', occurred_at: '2026-09-20T18:00:00.000Z', album_key: 'public-album', photo_id: 'photo-a', traffic_context: 'audience',
+	properties: { album_sport: 'volleyball', photo_category: 'action', tagged_source: 'instagram' }, analytics_event_v2_classifications: [], ...overrides
+});
+
+test('the raw read returns every countable event once, with its classification and recorded dimensions', async () => {
+	const { client, reads } = eventTable([
+		...Array.from({ length: 6500 }, (_, index) => stored({ photo_id: `photo-${index}`, occurred_at: index < 2500 ? '2026-09-20T18:00:00.000Z' : '2026-09-21T03:00:00.000Z' })),
+		stored({ photo_id: 'too-late', occurred_at: '2026-09-22T00:00:00.000Z' }),
+		stored({ photo_id: 'crawler', analytics_event_v2_classifications: [{ classification: 'known_crawler' }] }),
+		stored({ event_name: 'site_page_viewed' }), stored({ traffic_context: 'operator' })
+	]);
+	const rows = await fetchRawV2Events(client, query, '2026-09-19', '2026-09-22');
+	assert.equal(rows.length, 6501);
+	assert.equal(new Set(rows.map((row) => row.photo_id)).size, 6501);
+	assert.equal(rows.find((row) => row.photo_id === 'crawler')?.classification, 'known_crawler');
+	assert.equal(reads.length, 1 + 3 + 5);
+	const projection = buildV2ReportProjection(rows, [], query, { publicAlbumKeys: ['public-album'] }, bounds);
+	assert.equal(projection.counts.find((count) => count.event === 'photo_opened')?.count, 6500);
+});
+
+test('an inclusive report also reads the audiences a conservative one leaves out', async () => {
+	const { client } = eventTable([stored(), stored({ traffic_context: 'operator' })]);
+	assert.equal((await fetchRawV2Events(client, { ...query, traffic: 'inclusive' }, '2026-09-19', '2026-09-22')).length, 2);
+	assert.equal((await fetchRawV2Events(client, query, '2026-09-19', '2026-09-22')).length, 1);
+});
+
+test('one lost page fails the read instead of shortening the counts', async () => {
+	const { client } = eventTable(Array.from({ length: 3000 }, () => stored()), 1);
+	await assert.rejects(fetchRawV2Events(client, query, '2026-09-19', '2026-09-22'), /page lost/);
 });

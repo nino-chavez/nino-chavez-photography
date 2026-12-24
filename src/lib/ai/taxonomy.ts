@@ -82,6 +82,7 @@ export const PLAY_TYPES_BY_SPORT = {
 } as const satisfies Record<Sport, readonly string[]>;
 
 export const ALL_PLAY_TYPES = [...new Set(Object.values(PLAY_TYPES_BY_SPORT).flat())].sort();
+export type PlayTag = (typeof ALL_PLAY_TYPES)[number];
 
 // --- guards / helpers -------------------------------------------------------
 export const isSport = (x: unknown): x is Sport => typeof x === 'string' && (SPORTS as readonly string[]).includes(x);
