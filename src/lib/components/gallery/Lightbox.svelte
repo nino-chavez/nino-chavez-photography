@@ -1,4 +1,5 @@
 <script lang="ts">
+	import RemovalRequest from '$lib/components/photo/RemovalRequest.svelte';
 	import { base } from '$app/paths';
 	import {
 		X,
@@ -408,7 +409,7 @@
 	}
 
 	function handleKeyDown(event: KeyboardEvent) {
-		if (!open) return;
+		if (!open || document.querySelector('dialog[open]')) return;
 
 		switch (event.key) {
 			case 'Escape':
@@ -476,7 +477,7 @@
 		node.querySelector<HTMLButtonElement>('[aria-label="Close lightbox"]')?.focus({ preventScroll: true });
 
 		function trapTab(event: KeyboardEvent) {
-			if (event.key !== 'Tab' || event.defaultPrevented) return;
+			if (event.key !== 'Tab' || event.defaultPrevented || node.querySelector('dialog[open]')) return;
 			const controls = Array.from(node.querySelectorAll<HTMLElement>(
 				'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]'
 			)).filter((element) => element.tabIndex >= 0 && element.getClientRects().length > 0 && getComputedStyle(element).visibility !== 'hidden');
@@ -589,7 +590,7 @@
 		tabindex="-1"
 	>
 				<!-- Top Controls -->
-				<div class="absolute top-0 left-0 right-0 z-10 p-3 md:p-4 bg-gradient-to-b from-black/50 to-transparent">
+				<div class="absolute top-0 left-0 right-0 z-30 p-3 md:p-4 bg-gradient-to-b from-black/50 to-transparent">
 					<div class="max-w-7xl mx-auto flex items-center justify-between">
 						<!-- Photo Info - Hidden on mobile, shown on desktop -->
 						<div class="flex-1 hidden md:block">
@@ -759,12 +760,9 @@
 					</div>
 				{/if}
 
-				<!-- Bottom Info/Metadata Bar - Desktop only -->
-				<div
-					class="hidden md:block absolute bottom-0 left-0 right-0 z-10 p-4 bg-gradient-to-t from-black/50 to-transparent"
-				>
-					<div class="max-w-7xl mx-auto flex items-center justify-between">
-						<div class="flex items-center gap-6 text-white/80 text-sm">
+				<div class="absolute bottom-0 left-0 right-0 z-[2] pointer-events-none bg-gradient-to-t from-black/80 to-transparent px-3 pb-[env(safe-area-inset-bottom)] text-white md:p-4">
+					<div class="max-w-7xl mx-auto flex items-center justify-between gap-3">
+						<div class="pointer-events-auto hidden md:flex items-center gap-4 text-white/80 text-sm">
 							{#each metadataSummary as tag (tag)}
 								<span class="capitalize">{tag}</span>
 							{/each}
@@ -787,8 +785,10 @@
 							{/if}
 						</div>
 
+						<div class="pointer-events-auto shrink-0"><RemovalRequest reference={photo.id} /></div>
+
 						<!-- Desktop Hints -->
-						<Typography variant="caption" class="text-white/40">
+						<Typography variant="caption" class="hidden xl:block text-white/40">
 							Use arrow keys to navigate • +/- to zoom • ESC to close
 						</Typography>
 					</div>

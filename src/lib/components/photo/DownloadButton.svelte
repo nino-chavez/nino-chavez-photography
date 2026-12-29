@@ -1,4 +1,5 @@
 <script lang="ts">
+	import DownloadTerms from '$lib/components/photo/DownloadTerms.svelte';
 	import { Download, Check, X } from 'lucide-svelte';
 	import Typography from '$lib/components/ui/Typography.svelte';
 	import { toast } from '$lib/stores/toast.svelte';
@@ -198,7 +199,7 @@
 		<!-- Compact Icon Button -->
 		<button
 			onclick={toggleMenu}
-			class="p-2.5 rounded-lg bg-charcoal-900 border border-charcoal-800 hover:border-gold-500/50 hover:bg-gold-500/10 transition-colors group"
+			class="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg bg-charcoal-900 border border-charcoal-800 hover:border-gold-500/50 hover:bg-gold-500/10 transition-colors group"
 			aria-label="Download photo"
 			aria-expanded={showMenu}
 			title="Download photo"
@@ -297,9 +298,7 @@
 
 				<!-- Footer Note -->
 				<div class="px-4 py-3 bg-charcoal-950/50 border-t border-charcoal-800">
-					<Typography variant="caption" class="text-charcoal-400 text-xs">
-						Photos are for personal use and recruiting purposes only.
-					</Typography>
+					<DownloadTerms />
 				</div>
 		</div>
 		</div>

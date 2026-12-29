@@ -1,4 +1,5 @@
 <script lang="ts">
+	import RemovalRequest from '$lib/components/photo/RemovalRequest.svelte';
 	import { base } from '$app/paths';
 	import { afterNavigate, goto } from '$app/navigation';
 	import DownloadButton from '$lib/components/photo/DownloadButton.svelte';
@@ -14,7 +15,6 @@
 	import { shareUrl } from '$lib/analytics/share';
 	import type { PageData } from './$types';
 	import type { Photo } from '$types/photo';
-	import { SITE_URL } from '$lib/site-url';
 	import { personSchema } from '$lib/aeo/person';
 	import { photoPageTitle, photoAltText } from '$lib/seo/photo-title';
 
@@ -136,8 +136,6 @@
 	}
 
 	// Generate enhanced Schema.org structured data for AEO
-	const baseUrl = SITE_URL;
-
 	let schemaData = $derived.by(() => {
 	const imageUrl = data.photo.image_url || '';
 	const thumbnailUrl = data.photo.thumbnail_url || imageUrl;
@@ -190,16 +188,6 @@
 			worstRating: 0,
 			ratingCount: 1, // Single photo rating
 			reviewCount: 0
-		},
-		// Offer schema for licensing (if applicable)
-		offers: {
-			'@type': 'Offer',
-			availability: 'https://schema.org/InStock',
-			priceCurrency: 'USD',
-			url: `${baseUrl}/photo/${data.photo.image_key}`,
-			description: data.photo.metadata.sport_type
-				? 'Professional sports photography licensing available. Contact for pricing.'
-				: 'Professional photography licensing available. Contact for pricing.'
 		}
 	};
 	});
@@ -318,6 +306,7 @@
 							Copy link
 						{/if}
 					</button>
+					<RemovalRequest reference={data.seo.canonical} />
 				</div>
 			</article>
 

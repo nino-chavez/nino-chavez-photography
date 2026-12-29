@@ -13,6 +13,7 @@
 -->
 
 <script lang="ts">
+	import RemovalRequest from '$lib/components/photo/RemovalRequest.svelte';
 	import { fade, slide } from 'svelte/transition';
 	import { X, Camera, Calendar, MapPin, Award, Zap, ChevronDown, ChevronUp, Sparkles } from 'lucide-svelte';
 	import { getPhotoQualityScore } from '$lib/photo-utils';
@@ -143,6 +144,7 @@
 	}
 
 	function handleKeyDown(event: KeyboardEvent) {
+		if (document.querySelector('dialog[open]')) return;
 		if (event.key === 'Escape') {
 			handleClose();
 		}
@@ -269,6 +271,8 @@
 											<DownloadButton photo={photo} variant="default" />
 											<FavoriteButton {photo} surface={viewSource} variant="default" class="flex-1" />
 										</div>
+
+										<RemovalRequest reference={photo.id} />
 
 										<!-- Social Sharing — hidden when the item has no addressable URL -->
 										{#if photoUrl}

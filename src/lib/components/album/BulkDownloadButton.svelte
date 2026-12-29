@@ -1,4 +1,5 @@
 <script lang="ts">
+	import DownloadTerms from '$lib/components/photo/DownloadTerms.svelte';
 	import { Download, X } from 'lucide-svelte';
 	import { base } from '$app/paths';
 	import { cfImageUrl } from '$lib/utils/cloudflare-images';
@@ -233,7 +234,7 @@
 					onclick={() => startDownload('large')}
 					class="w-full px-4 py-3 hover:bg-charcoal-800 transition-colors text-left"
 				>
-					<p class="text-sm text-white font-medium">High Quality</p>
+					<p class="text-sm text-white font-medium">Web Quality</p>
 					<p class="text-xs text-charcoal-400">1600px, best for sharing</p>
 				</button>
 				<button
@@ -244,6 +245,7 @@
 					<p class="text-xs text-charcoal-400">Full resolution, larger file</p>
 				</button>
 			</div>
+			<div class="border-t border-charcoal-800 px-4 py-3"><DownloadTerms /></div>
 		</div>
 	{/if}
 </div>
