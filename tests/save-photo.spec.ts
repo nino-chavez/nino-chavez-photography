@@ -202,8 +202,65 @@ for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }
 		expect(box.y).toBeGreaterThanOrEqual(0);
 		expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
 		expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
-		for (const name of [/High Quality/, /Original/]) await menu.getByRole('button', { name }).click({ trial: true });
+		for (const name of [/Web Quality/, /Original/]) await menu.getByRole('button', { name }).click({ trial: true });
 		await page.mouse.click(5, 5);
 		await expect(menu).toBeHidden();
 	});
 }
+
+test('removal drafts identify the right frame, and public downloads share terms without a licensing offer', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	const path = await photoPath(page);
+	const request = page.getByRole('button', { name: 'Request photo removal' });
+	const dialog = page.getByRole('dialog', { name: 'Request photo removal' });
+	async function draft(button: Locator) {
+		await button.click();
+		const link = new URL((await dialog.getByRole('link', { name: 'Open email draft' }).getAttribute('href'))!);
+		expect(link.protocol).toBe('mailto:');
+		expect(link.pathname).toBe('nino@ninochavez.co');
+		expect(link.searchParams.get('subject')).toBe('Photo removal request');
+		const body = link.searchParams.get('body')!;
+		expect(body).not.toContain('private-query');
+		await page.keyboard.press('Escape');
+		await expect(dialog).toBeHidden();
+		await expect(button).toBeFocused();
+		return body;
+	}
+	await page.waitForLoadState('networkidle');
+	expect(await draft(request)).toContain('DWdCET');
+	await page.getByRole('button', { name: 'Download all photos' }).click();
+	const terms = await page.locator('.bulk-download-menu').getByText(/Personal use and recruiting/).innerText();
+	expect(terms).toContain('written permission');
+	await page.mouse.click(5, 5);
+	await page.getByRole('button', { name: 'Share', exact: true }).click();
+	const menu = page.getByRole('menu', { name: 'Share options' });
+	await expect(menu.getByText(terms)).toBeInViewport();
+	await menu.getByRole('menuitem', { name: 'Pinterest' }).click({ trial: true });
+	await menu.getByRole('button', { name: 'Close share menu' }).click();
+	await page.locator('.album-photo-grid .photo-card').first().click();
+	const viewer = page.getByRole('dialog', { name: 'Photo lightbox' });
+	for (let i = 0; i < 2; i++) {
+		if (i) await page.keyboard.press('ArrowRight');
+		await expect(viewer.getByText(new RegExp('^' + (i + 1) + ' / ')).filter({ visible: true })).toBeVisible();
+		const id = await viewer.locator('img[data-analytics-photo-id]').getAttribute('data-analytics-photo-id');
+		expect(id).toBeTruthy();
+		expect(await draft(viewer.getByRole('button', { name: 'Request photo removal' }))).toContain(id);
+		await expect(viewer).toBeVisible();
+	}
+	// The viewer's Next arrow must not intercept the close button on phones.
+	await viewer.getByRole('button', { name: 'Share', exact: true }).click();
+	await expect(viewer.getByText(terms)).toBeInViewport();
+	await viewer.getByRole('button', { name: 'Close share menu' }).click();
+	await viewer.getByRole('button', { name: 'Save photograph' }).click();
+	await page.goto('/photography/favorites');
+	await expect(page.getByText(terms)).toBeVisible();
+	await page.goto(path + '?src=private-query');
+	await page.waitForLoadState('networkidle');
+	const schema = await page.locator('script[type="application/ld+json"]').evaluateAll(nodes =>
+		nodes.map(node => JSON.parse(node.textContent!)).find(item => item['@type'] === 'Photograph'));
+	expect(schema.url).toContain('/photography/photo/');
+	expect(schema).not.toHaveProperty('offers');
+	expect(await draft(request)).toContain(schema.url);
+	await page.getByRole('button', { name: 'Download photo' }).click();
+	await expect(page.getByText(terms)).toBeVisible();
+});

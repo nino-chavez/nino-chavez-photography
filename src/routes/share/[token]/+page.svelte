@@ -1,4 +1,5 @@
 <script lang="ts">
+	import RemovalRequest from '$lib/components/photo/RemovalRequest.svelte';
 	import { untrack } from 'svelte';
 	import { base } from '$app/paths';
 	import { page } from '$app/stores';
@@ -103,7 +104,8 @@
 		</div>
 	</header>
 
-	<div class="shared-tools">
+	<div class="shared-tools flex flex-wrap items-center justify-between gap-2">
+				<RemovalRequest album reference={data.albumKey} />
 				<BulkDownloadButton
 					albumKey={data.albumKey}
 					albumName={data.albumName}

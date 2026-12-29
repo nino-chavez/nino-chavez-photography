@@ -1,4 +1,5 @@
 <script lang="ts">
+	import RemovalRequest from '$lib/components/photo/RemovalRequest.svelte';
 	import { untrack } from 'svelte';
 	import { base } from '$app/paths';
 	import { FolderOpen } from 'lucide-svelte';
@@ -250,6 +251,7 @@
 		</div>
 		<div class="album-credits">
 			<span>{countLabel}</span><a href="https://ninochavez.co" target="_blank" rel="noopener">By Nino Chavez</a>
+			{#if hasPhotos}<RemovalRequest album reference={data.seo.canonical} />{/if}
 			{#if albumShareTarget.imageUrl}<span class="album-share"><ShareMenu target={albumShareTarget} variant="inline" albumKey={data.albumKey} /></span>{/if}
 		</div>
 	</section>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import DownloadTerms from '$lib/components/photo/DownloadTerms.svelte';
 	import { base } from '$app/paths';
 	import { Heart, Trash2, Download, Upload, AlertCircle } from 'lucide-svelte';
 	import { favorites } from '$lib/stores/favorites.svelte';
@@ -146,6 +147,8 @@
 							Clear All
 						</Button>
 					</div>
+
+					<div class="mt-3 max-w-prose"><DownloadTerms /></div>
 
 					<!-- Export Success Message -->
 					{#if showExportSuccess}

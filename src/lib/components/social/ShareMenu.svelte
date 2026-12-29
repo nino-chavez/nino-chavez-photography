@@ -1,4 +1,5 @@
 <script lang="ts">
+	import DownloadTerms from '$lib/components/photo/DownloadTerms.svelte';
 	import {
 		Share2,
 		X,
@@ -170,7 +171,7 @@
 	<!-- Dropdown Menu -->
 	{#if menuOpen}
 		<div
-			class="absolute right-0 mt-2 w-64 rounded-xl bg-charcoal-900 border border-charcoal-700/50 shadow-2xl shadow-black/50 overflow-hidden animate-share-menu-open"
+			class="share-options absolute right-0 mt-2 w-64 rounded-xl bg-charcoal-900 border border-charcoal-700/50 shadow-2xl shadow-black/50 max-h-[65dvh] overflow-y-auto animate-share-menu-open"
 			style="z-index: 10000;"
 			role="menu"
 			aria-label="Share options"
@@ -229,7 +230,7 @@
 						{#if downloading}
 							Preparing image...
 						{:else}
-							Download image
+							{photoId ? 'Download image' : 'Download album cover'}
 						{/if}
 					</span>
 				</button>
@@ -265,12 +266,24 @@
 					</svg>
 					<span>Pinterest</span>
 				</button>
+				<div class="mt-2 border-t border-charcoal-700 px-4 pt-3 pb-1"><DownloadTerms /></div>
 			</div>
 		</div>
 	{/if}
 </div>
 
 <style>
+	@media (max-width: 640px), (max-height: 500px) {
+		.share-options {
+			position: fixed;
+			inset: auto 12px calc(12px + env(safe-area-inset-bottom));
+			width: auto;
+			max-width: 480px;
+			max-height: calc(100dvh - 24px - env(safe-area-inset-bottom));
+			margin: 0 auto;
+		}
+	}
+
 	.share-menu-item {
 		display: flex;
 		align-items: center;

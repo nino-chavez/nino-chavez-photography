@@ -1,12 +1,15 @@
 {
   "version": 1,
   "surface": "gallery interface",
-  "reviewedAt": "2026-12-24T23:38:45.760Z",
-  "reviewedBy": "Claude (agent)",
-  "method": "Served the changed app locally, reading the production gallery. Opened a public album in headless Chrome at 320x568, 390x844, 844x390, 768x1024 and 1280x800, opened Download All at each size, and looked at the 390x844 capture. The whole menu was on screen, both quality buttons were clickable, a tap outside closed it, and the page no longer scrolled sideways. No wording changed. Not covered: a private shared album page, which uses the same menu, a completed ZIP download, Safari, a real phone and a screen reader.",
-  "sourceDigest": "sha256:98c2edd86b63366673e5bb3f296620cab83cc6fd7b7d1d0510ca7972a62eea4d",
-  "sourceFiles": 205,
+  "reviewedAt": "2026-12-29T17:55:02.828Z",
+  "reviewedBy": "Codex",
+  "method": "Codex walked a local Cloudflare build with published photos in desktop and phone-sized Chrome. Checked album and photo requests, current-frame drafts, keyboard dismissal, saved photos, share and download terms, and photo structured data. Claude independently reviewed ten layouts with placeholders before the mobile menu refinements. No private album, standalone collection modal, actual email delivery, real handset, Safari or screen reader was tested.",
+  "sourceDigest": "sha256:8bde6c5f0e786ce2857317a81ba8e89cb7c39c9444bfb4b7d3e3d345857496d9",
+  "sourceFiles": 207,
   "scope": [
-    "album download menu"
+    "public album and shared album controls",
+    "individual photo and viewer",
+    "download and sharing menus",
+    "saved photos"
   ]
 }
