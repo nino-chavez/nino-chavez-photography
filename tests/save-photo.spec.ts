@@ -215,7 +215,11 @@ test('removal drafts identify the right frame, and public downloads share terms 
 	const dialog = page.getByRole('dialog', { name: 'Request photo removal' });
 	async function draft(button: Locator) {
 		await button.click();
-		const link = new URL((await dialog.getByRole('link', { name: 'Open email draft' }).getAttribute('href'))!);
+		const draftLink = dialog.getByRole('link', { name: 'Open email draft' });
+		const link = new URL((await draftLink.getAttribute('href'))!);
+		await dialog.locator('p.select-text').click();
+		await page.keyboard.press('ArrowRight');
+		await expect(draftLink).toHaveAttribute('href', link.href);
 		expect(link.protocol).toBe('mailto:');
 		expect(link.pathname).toBe('nino@ninochavez.co');
 		expect(link.searchParams.get('subject')).toBe('Photo removal request');

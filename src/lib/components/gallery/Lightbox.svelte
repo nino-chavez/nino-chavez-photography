@@ -409,7 +409,7 @@
 	}
 
 	function handleKeyDown(event: KeyboardEvent) {
-		if (!open || (event.target instanceof Element && event.target.closest('dialog'))) return;
+		if (!open || document.querySelector('dialog[open]')) return;
 
 		switch (event.key) {
 			case 'Escape':

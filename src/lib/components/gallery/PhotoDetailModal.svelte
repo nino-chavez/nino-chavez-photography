@@ -144,7 +144,7 @@
 	}
 
 	function handleKeyDown(event: KeyboardEvent) {
-		if (event.target instanceof Element && event.target.closest('dialog')) return;
+		if (document.querySelector('dialog[open]')) return;
 		if (event.key === 'Escape') {
 			handleClose();
 		}

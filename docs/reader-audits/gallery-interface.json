@@ -1,10 +1,10 @@
 {
   "version": 1,
   "surface": "gallery interface",
-  "reviewedAt": "2026-12-29T17:55:02.828Z",
+  "reviewedAt": "2026-12-29T17:59:42.924Z",
   "reviewedBy": "Codex",
-  "method": "Codex walked a local Cloudflare build with published photos in desktop and phone-sized Chrome. Checked album and photo requests, current-frame drafts, keyboard dismissal, saved photos, share and download terms, and photo structured data. Claude independently reviewed ten layouts with placeholders before the mobile menu refinements. No private album, standalone collection modal, actual email delivery, real handset, Safari or screen reader was tested.",
-  "sourceDigest": "sha256:8bde6c5f0e786ce2857317a81ba8e89cb7c39c9444bfb4b7d3e3d345857496d9",
+  "method": "Codex walked a local Cloudflare build with published photos in desktop and phone-sized Chrome. Checked album and photo requests, current-frame drafts, keyboard dismissal and unchanged drafts after clicking the reference and pressing ArrowRight, saved photos, share and download terms, and photo structured data. Claude independently reviewed ten layouts with placeholders before the mobile menu refinements. No private album, standalone collection modal, actual email delivery, real handset, Safari or screen reader was tested.",
+  "sourceDigest": "sha256:e933df22cd86c794d95304eae7eb5efd5ff75d4ff161db683c78ebbf6a553bae",
   "sourceFiles": 207,
   "scope": [
     "public album and shared album controls",
